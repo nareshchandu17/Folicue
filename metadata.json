@@ -1,0 +1,6 @@
+{
+  "name": "Floravia",
+  "description": "The AI-Powered Plant Intelligence Platform. Identify plants, diagnose diseases, and get expert gardening advice.",
+  "requestFramePermissions": ["camera", "geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
