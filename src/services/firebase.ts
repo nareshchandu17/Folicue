@@ -13,6 +13,7 @@ import {
   User
 } from 'firebase/auth';
 import { getFirestore, collection, addDoc, serverTimestamp, getDocs, query, where, deleteDoc, doc, Timestamp, orderBy, setDoc, getDoc, updateDoc, increment, writeBatch, connectFirestoreEmulator } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import rawFirebaseConfig from '../../firebase-applet-config.json';
     
@@ -33,14 +34,18 @@ export const db = firestoreDbId
   : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+export const storage = getStorage(app);
 
 if ((import.meta as any).env?.VITE_USE_FIREBASE_EMULATORS === 'true') {
   const authHost = (import.meta as any).env?.VITE_FIREBASE_AUTH_EMULATOR_HOST || 'http://127.0.0.1:9099';
   const firestoreHost = (import.meta as any).env?.VITE_FIRESTORE_EMULATOR_HOST || '127.0.0.1';
   const firestorePort = Number((import.meta as any).env?.VITE_FIRESTORE_EMULATOR_PORT) || 8080;
+  const storageHost = (import.meta as any).env?.VITE_FIREBASE_STORAGE_EMULATOR_HOST || '127.0.0.1';
+  const storagePort = Number((import.meta as any).env?.VITE_FIREBASE_STORAGE_EMULATOR_PORT) || 9199;
   try {
     connectAuthEmulator(auth, authHost, { disableWarnings: true });
     connectFirestoreEmulator(db, firestoreHost, firestorePort);
+    connectStorageEmulator(storage, storageHost, storagePort);
   } catch {
     // Ignore if already connected during HMR
   }
@@ -645,6 +650,9 @@ export interface Notification {
   title: string;
   body: string;
   type: 'info' | 'success' | 'warning' | 'error' | 'reminder';
+  link?: string | null;
+  postId?: string | null;
+  eventType?: string;
   read: boolean;
   createdAt: any;
 }

@@ -3,22 +3,59 @@ import {
   getDocs, 
   query, 
   where, 
-  orderBy, 
-  limit, 
-  onSnapshot,
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import { communityFetch } from './communityApi';
 import { ForumPost, ForumComment, ForumReport, ReportReason } from '../types/forum';
 import { checkContentSafety } from '../utils/moderation';
 
-// --- Posts CRUD ---
+export interface PaginatedPostsResponse {
+  posts: ForumPost[];
+  pinnedPosts: ForumPost[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface PaginatedCommentsResponse {
+  comments: ForumComment[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+// --- Posts CRUD & Paginated Feed ---
+
+export async function fetchForumPostsPage(params: {
+  sort?: 'newest' | 'trending' | 'unanswered' | 'solved' | 'my-posts';
+  category?: string;
+  q?: string;
+  limit?: number;
+  cursor?: string | null;
+}): Promise<PaginatedPostsResponse> {
+  const sp = new URLSearchParams();
+  if (params.sort) sp.set('sort', params.sort);
+  if (params.category) sp.set('category', params.category);
+  if (params.q) sp.set('q', params.q);
+  if (params.limit) sp.set('limit', String(params.limit));
+  if (params.cursor) sp.set('cursor', params.cursor);
+  return await communityFetch<PaginatedPostsResponse>(`/api/community/posts?${sp.toString()}`, {
+    method: 'GET',
+  });
+}
+
+export async function fetchForumPostById(postId: string): Promise<ForumPost> {
+  const res = await communityFetch<{ post: ForumPost }>(
+    `/api/community/posts/${encodeURIComponent(postId)}`,
+    { method: 'GET' }
+  );
+  return res.post;
+}
 
 export async function createForumPost(data: {
   title: string;
   content: string;
   category: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
   photoUrl?: string | null;
+  photoStoragePath?: string | null;
   plantTag?: string | null;
 }): Promise<string> {
   const safety = checkContentSafety(data.content, data.title);
@@ -33,6 +70,7 @@ export async function createForumPost(data: {
       content: data.content.trim(),
       category: data.category,
       photoUrl: data.photoUrl ?? null,
+      photoStoragePath: data.photoStoragePath ?? null,
       plantTag: data.plantTag?.trim() || null,
     },
   });
@@ -46,6 +84,7 @@ export async function updateForumPost(
     content?: string;
     category?: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
     photoUrl?: string | null;
+    photoStoragePath?: string | null;
     plantTag?: string | null;
   }
 ) {
@@ -56,41 +95,6 @@ export async function updateForumPost(
       body: data,
     }
   );
-}
-
-export function subscribeToForumPosts(
-  callback: (posts: ForumPost[]) => void,
-  category: string = 'all',
-  isMod: boolean = false
-) {
-  const path = 'forumPosts';
-  try {
-    const constraints: any[] = [];
-    if (!isMod) {
-      constraints.push(where('status', 'in', ['active', 'flagged']));
-    }
-    if (category !== 'all') {
-      constraints.push(where('category', '==', category));
-    }
-    constraints.push(orderBy('createdAt', 'desc'));
-    constraints.push(limit(50));
-
-    const q = query(collection(db, path), ...constraints);
-
-    return onSnapshot(q, (snapshot) => {
-      const livePosts = snapshot.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      })) as ForumPost[];
-      callback(livePosts);
-    }, (error) => {
-      console.warn('Forum posts snapshot note:', error.message);
-      callback([]);
-    });
-  } catch (err) {
-    console.error('Error listening to forum posts:', err);
-    return () => {};
-  }
 }
 
 export async function toggleLikePost(
@@ -151,36 +155,27 @@ export async function hideForumPost(postId: string, status: 'active' | 'hidden' 
   );
 }
 
-// --- Comments CRUD ---
+// --- Comments CRUD & Pagination ---
 
-export function subscribeToPostComments(
+export async function fetchPostCommentsPage(
   postId: string,
-  callback: (comments: ForumComment[]) => void
-) {
-  const path = `forumPosts/${postId}/comments`;
-  try {
-    const q = query(
-      collection(db, 'forumPosts', postId, 'comments'),
-      orderBy('createdAt', 'asc')
-    );
-
-    return onSnapshot(q, (snapshot) => {
-      const comments = snapshot.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      })) as ForumComment[];
-      callback(comments);
-    }, (err) => {
-      console.warn('Comments snapshot warning:', err.message);
-      callback([]);
-    });
-  } catch (err) {
-    console.error('Error listening to comments:', err);
-    return () => {};
-  }
+  params: { limit?: number; cursor?: string | null } = {}
+): Promise<PaginatedCommentsResponse> {
+  const sp = new URLSearchParams();
+  if (params.limit) sp.set('limit', String(params.limit));
+  if (params.cursor) sp.set('cursor', params.cursor);
+  return await communityFetch<PaginatedCommentsResponse>(
+    `/api/community/posts/${encodeURIComponent(postId)}/comments?${sp.toString()}`,
+    { method: 'GET' }
+  );
 }
 
-export async function addForumComment(postId: string, content: string, photoUrl?: string | null): Promise<string> {
+export async function addForumComment(
+  postId: string,
+  content: string,
+  photoUrl?: string | null,
+  photoStoragePath?: string | null
+): Promise<string> {
   const safety = checkContentSafety(content);
   if (!safety.isSafe) {
     throw new Error(safety.warningMessage || 'Content violates community guidelines.');
@@ -193,10 +188,37 @@ export async function addForumComment(postId: string, content: string, photoUrl?
       body: {
         content: content.trim(),
         photoUrl: photoUrl ?? null,
+        photoStoragePath: photoStoragePath ?? null,
       },
     }
   );
   return res.id;
+}
+
+export async function updateForumComment(
+  postId: string,
+  commentId: string,
+  data: {
+    content: string;
+    photoUrl?: string | null;
+    photoStoragePath?: string | null;
+  }
+) {
+  const safety = checkContentSafety(data.content);
+  if (!safety.isSafe) {
+    throw new Error(safety.warningMessage || 'Content violates community guidelines.');
+  }
+  return await communityFetch<{ id: string; updated: boolean }>(
+    `/api/community/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'PATCH',
+      body: {
+        content: data.content.trim(),
+        photoUrl: data.photoUrl,
+        photoStoragePath: data.photoStoragePath,
+      },
+    }
+  );
 }
 
 export async function toggleMarkSolution(postId: string, commentId: string, isSolution: boolean) {

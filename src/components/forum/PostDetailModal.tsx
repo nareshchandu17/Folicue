@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, 
@@ -12,26 +12,24 @@ import {
   EyeOff, 
   Send, 
   Image as ImageIcon, 
-  Upload, 
   Sparkles, 
   Loader2, 
   Tag, 
-  ShieldCheck, 
-  Award,
   AlertTriangle,
-  ExternalLink,
-  ChevronDown
+  ChevronDown,
+  Pencil
 } from 'lucide-react';
-import { ForumPost, ForumComment, ReportReason } from '../../types/forum';
+import { ForumPost, ForumComment } from '../../types/forum';
 import { 
-  subscribeToPostComments, 
+  fetchPostCommentsPage,
   addForumComment, 
+  updateForumComment,
   toggleMarkSolution, 
   deleteForumComment 
 } from '../../services/forum';
+import { uploadCommunityImage, deleteCommunityMedia } from '../../services/communityMedia';
 import { useAuth } from '../../hooks/useAuth';
 import { checkContentSafety, isPrivilegedRole } from '../../utils/moderation';
-import { compressImage } from '../../utils/imageCompressor';
 
 interface PostDetailModalProps {
   post: ForumPost | null;
@@ -39,6 +37,16 @@ interface PostDetailModalProps {
   onClose: () => void;
   hasLiked: boolean;
   onToggleLike: (postId: string) => void;
+  onUpdatePost?: (
+    postId: string,
+    data: {
+      title?: string;
+      content?: string;
+      plantTag?: string | null;
+      photoUrl?: string | null;
+      photoStoragePath?: string | null;
+    }
+  ) => Promise<void>;
   onTogglePin?: (postId: string, isPinned: boolean) => void;
   onToggleSolve?: (postId: string, isSolved: boolean) => void;
   onHidePost?: (postId: string, status: 'active' | 'hidden') => void;
@@ -53,8 +61,8 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   onClose,
   hasLiked,
   onToggleLike,
+  onUpdatePost,
   onTogglePin,
-  onToggleSolve,
   onHidePost,
   onDeletePost,
   onOpenReportModal,
@@ -62,8 +70,15 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
 }) => {
   const { user, isModerator: isMod } = useAuth();
   const [comments, setComments] = useState<ForumComment[]>([]);
+  const [commentsCursor, setCommentsCursor] = useState<string | null>(null);
+  const [commentsHasMore, setCommentsHasMore] = useState(false);
+  const [isLoadingComments, setIsLoadingComments] = useState(false);
+  const [isLoadingOlderComments, setIsLoadingOlderComments] = useState(false);
+
   const [commentText, setCommentText] = useState('');
   const [commentPhoto, setCommentPhoto] = useState<string | null>(null);
+  const [commentPhotoPath, setCommentPhotoPath] = useState<string | null>(null);
+  const [isUploadingCommentPhoto, setIsUploadingCommentPhoto] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [commentWarning, setCommentWarning] = useState<string | null>(null);
@@ -71,21 +86,73 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [showModMenu, setShowModMenu] = useState(false);
 
+  // Edit post state
+  const [isEditingPost, setIsEditingPost] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editPlantTag, setEditPlantTag] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingPost, setIsSavingPost] = useState(false);
+
+  // Edit comment state
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState('');
+  const [isSavingComment, setIsSavingComment] = useState(false);
+
+  // Local solved override so UI updates immediately when solution is toggled
+  const [localSolved, setLocalSolved] = useState<boolean | undefined>(undefined);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const commentsEndRef = useRef<HTMLDivElement>(null);
 
   const isAuthor = user?.uid && post?.userId === user.uid;
 
-  // Subscribe to real-time comments
+  const loadInitialComments = useCallback(async (postId: string) => {
+    setIsLoadingComments(true);
+    try {
+      const res = await fetchPostCommentsPage(postId, { limit: 20 });
+      setComments(res.comments || []);
+      setCommentsCursor(res.nextCursor);
+      setCommentsHasMore(res.hasMore);
+    } catch (err) {
+      console.warn('Could not load comments:', err);
+      setComments([]);
+    } finally {
+      setIsLoadingComments(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!post?.id) return;
-    const unsubscribe = subscribeToPostComments(post.id, (loadedComments) => {
-      setComments(loadedComments);
-    });
-    return () => unsubscribe();
-  }, [post?.id]);
+    if (!isOpen || !post?.id) return;
+    setLocalSolved(undefined);
+    setIsEditingPost(false);
+    setEditingCommentId(null);
+    void loadInitialComments(post.id);
+  }, [isOpen, post?.id, loadInitialComments]);
+
+  const handleLoadOlderComments = async () => {
+    if (!post?.id || !commentsHasMore || !commentsCursor || isLoadingOlderComments) return;
+    setIsLoadingOlderComments(true);
+    try {
+      const res = await fetchPostCommentsPage(post.id, { limit: 20, cursor: commentsCursor });
+      setComments((prev) => {
+        const seen = new Set(prev.map((c) => c.id));
+        const older = (res.comments || []).filter((c) => c.id && !seen.has(c.id));
+        return [...older, ...prev];
+      });
+      setCommentsCursor(res.nextCursor);
+      setCommentsHasMore(res.hasMore);
+    } catch (err) {
+      console.warn('Could not load older comments:', err);
+    } finally {
+      setIsLoadingOlderComments(false);
+    }
+  };
 
   if (!isOpen || !post) return null;
+
+  const effectiveSolved = localSolved !== undefined ? localSolved : !!post.isSolved;
+  const displayedCommentCount = Math.max(comments.length, post.commentsCount || 0);
 
   const handleTextChange = (text: string) => {
     setCommentText(text);
@@ -100,19 +167,20 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) return;
+    setCommentError(null);
+    setIsUploadingCommentPhoto(true);
     try {
-      const compressed = await compressImage(file, {
-        maxDimension: 1000,
-        targetMaxSizeBytes: 400 * 1024,
-        initialQuality: 0.75
-      });
-      setCommentPhoto(compressed.base64);
-    } catch (err) {
-      console.warn('Comment image compression fallback:', err);
-      const reader = new FileReader();
-      reader.onload = () => setCommentPhoto(reader.result as string);
-      reader.readAsDataURL(file);
+      if (commentPhotoPath) {
+        await deleteCommunityMedia(commentPhotoPath);
+      }
+      const uploaded = await uploadCommunityImage(file, 'comments');
+      setCommentPhoto(uploaded.url);
+      setCommentPhotoPath(uploaded.storagePath);
+    } catch (err: any) {
+      setCommentError(err?.message || 'Failed to upload comment image.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } finally {
+      setIsUploadingCommentPhoto(false);
     }
   };
 
@@ -122,7 +190,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
       onOpenAuthModal?.();
       return;
     }
-    if (!commentText.trim()) return;
+    if (!commentText.trim() || isUploadingCommentPhoto) return;
 
     const safety = checkContentSafety(commentText);
     if (!safety.isSafe) {
@@ -133,21 +201,102 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
     setIsSubmittingComment(true);
     setCommentError(null);
     try {
-      await addForumComment(post.id!, commentText.trim(), commentPhoto);
+      const commentId = await addForumComment(post.id!, commentText.trim(), commentPhoto, commentPhotoPath);
+      const newComment: ForumComment = {
+        id: commentId,
+        postId: post.id!,
+        userId: user.uid,
+        userName: user.displayName || user.email?.split('@')[0] || 'Botanist',
+        userAvatar: user.photoURL || undefined,
+        content: commentText.trim(),
+        photoUrl: commentPhoto,
+        photoStoragePath: commentPhotoPath,
+        isSolution: false,
+        likesCount: 0,
+        status: 'active',
+        createdAt: new Date(),
+      };
+      setComments((prev) => [...prev, newComment]);
       setCommentText('');
       setCommentPhoto(null);
+      setCommentPhotoPath(null);
       setTimeout(() => {
         commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
       }, 150);
     } catch (err: any) {
       setCommentError(err.message || 'Failed to submit comment.');
+      if (commentPhotoPath) {
+        void deleteCommunityMedia(commentPhotoPath);
+        setCommentPhoto(null);
+        setCommentPhotoPath(null);
+      }
     } finally {
       setIsSubmittingComment(false);
     }
   };
 
+  const handleSaveCommentEdit = async (commentId: string) => {
+    if (!post.id || !editingCommentText.trim()) return;
+    setIsSavingComment(true);
+    try {
+      await updateForumComment(post.id, commentId, { content: editingCommentText.trim() });
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === commentId
+            ? { ...c, content: editingCommentText.trim(), editedAt: new Date(), updatedAt: new Date() }
+            : c
+        )
+      );
+      setEditingCommentId(null);
+      setEditingCommentText('');
+    } catch (err: any) {
+      setCommentError(err.message || 'Failed to update comment.');
+    } finally {
+      setIsSavingComment(false);
+    }
+  };
+
+  const handleStartEditPost = () => {
+    setEditTitle(post.title);
+    setEditContent(post.content);
+    setEditPlantTag(post.plantTag || '');
+    setEditError(null);
+    setIsEditingPost(true);
+    setShowModMenu(false);
+  };
+
+  const handleSavePostEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!post.id || !onUpdatePost) return;
+    if (editTitle.trim().length < 3) {
+      setEditError('Title must be at least 3 characters.');
+      return;
+    }
+    if (editContent.trim().length < 10) {
+      setEditError('Content must be at least 10 characters.');
+      return;
+    }
+    setIsSavingPost(true);
+    setEditError(null);
+    try {
+      await onUpdatePost(post.id, {
+        title: editTitle.trim(),
+        content: editContent.trim(),
+        plantTag: editPlantTag.trim() || null,
+      });
+      setIsEditingPost(false);
+    } catch (err: any) {
+      setEditError(err.message || 'Failed to update discussion.');
+    } finally {
+      setIsSavingPost(false);
+    }
+  };
+
   const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
+    const shareUrl = post.id
+      ? `${window.location.origin}/community?post=${encodeURIComponent(post.id)}`
+      : window.location.href;
+    navigator.clipboard.writeText(shareUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -155,9 +304,16 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const handleMarkSolution = async (comment: ForumComment) => {
     if (!comment.id || !post.id) return;
     try {
-      await toggleMarkSolution(post.id, comment.id, !!comment.isSolution);
+      const res = await toggleMarkSolution(post.id, comment.id, !!comment.isSolution);
+      setComments((prev) =>
+        prev.map((c) => ({
+          ...c,
+          isSolution: c.id === comment.id ? res.isSolution : false,
+        }))
+      );
+      setLocalSolved(res.isSolution);
     } catch (err: any) {
-      console.error('Error toggling solution:', err);
+      setCommentError(err.message || 'Error toggling solution.');
     }
   };
 
@@ -165,8 +321,9 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
     if (!post.id || !confirm('Delete this response?')) return;
     try {
       await deleteForumComment(post.id, commentId);
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
     } catch (err: any) {
-      console.error('Error deleting comment:', err);
+      setCommentError(err.message || 'Error deleting comment.');
     }
   };
 
@@ -209,7 +366,10 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                       Mod
                     </span>
                   )}
-                  <span className="text-[11px] text-[#5A6D57]">• {formatDate(post.createdAt)}</span>
+                  <span className="text-[11px] text-[#5A6D57]">
+                    • {formatDate(post.createdAt)}
+                    {post.editedAt ? ' (edited)' : ''}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[10px] text-[var(--primary)] capitalize font-medium">
@@ -220,7 +380,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                       <Pin className="w-3 h-3" /> Pinned
                     </span>
                   )}
-                  {post.isSolved && (
+                  {effectiveSolved && (
                     <span className="inline-flex items-center gap-1 text-[10px] text-[var(--primary)] font-medium bg-[var(--surface-muted)] px-2 py-0.5 rounded-full border border-[var(--primary)]/25">
                       <CheckCircle2 className="w-3 h-3" /> Solved
                     </span>
@@ -230,7 +390,6 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5">
-              {/* Mod actions dropdown */}
               {(isMod || isAuthor) && (
                 <div className="relative">
                   <button
@@ -243,6 +402,15 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
 
                   {showModMenu && (
                     <div className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl py-1 z-30 text-xs">
+                      {(isAuthor || isMod) && onUpdatePost && (
+                        <button
+                          onClick={handleStartEditPost}
+                          className="w-full px-3 py-2 text-left hover:bg-[var(--primary-soft)]/60 text-[var(--text-primary)] flex items-center gap-2"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-[var(--primary)]" />
+                          Edit Discussion
+                        </button>
+                      )}
                       {isMod && (
                         <button
                           onClick={() => {
@@ -297,23 +465,71 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
 
           {/* Scrollable Post & Responses Area */}
           <div className="flex-1 overflow-y-auto p-5 space-y-6">
-            {/* Title & Tag */}
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-snug">
-                {post.title}
-              </h2>
-              {post.plantTag && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--primary)] text-xs mt-2 font-medium">
-                  <Tag className="w-3 h-3 text-[var(--primary)]" />
-                  <span>{post.plantTag}</span>
+            {isEditingPost ? (
+              <form onSubmit={handleSavePostEdit} className="space-y-3 bg-[var(--surface)] p-4 rounded-xl border border-[var(--primary)]/30">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">Edit Discussion</h4>
+                {editError && (
+                  <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{editError}</div>
+                )}
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)]"
+                  placeholder="Discussion title"
+                />
+                <input
+                  type="text"
+                  value={editPlantTag}
+                  onChange={(e) => setEditPlantTag(e.target.value)}
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
+                  placeholder="Plant / species tag (optional)"
+                />
+                <textarea
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  rows={4}
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-3 text-sm text-[var(--text-primary)]"
+                  placeholder="Discussion content"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPost(false)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#5A6D57] hover:bg-[var(--surface-muted)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingPost}
+                    className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--surface)] text-xs font-bold disabled:opacity-50"
+                  >
+                    {isSavingPost ? 'Saving...' : 'Save Changes'}
+                  </button>
                 </div>
-              )}
-            </div>
+              </form>
+            ) : (
+              <>
+                {/* Title & Tag */}
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-snug">
+                    {post.title}
+                  </h2>
+                  {post.plantTag && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--primary)] text-xs mt-2 font-medium">
+                      <Tag className="w-3 h-3 text-[var(--primary)]" />
+                      <span>{post.plantTag}</span>
+                    </div>
+                  )}
+                </div>
 
-            {/* Post Content */}
-            <div className="text-[var(--text-primary)] text-sm leading-relaxed whitespace-pre-line bg-[var(--surface)] p-4 rounded-xl border border-[var(--border)]">
-              {post.content}
-            </div>
+                {/* Post Content */}
+                <div className="text-[var(--text-primary)] text-sm leading-relaxed whitespace-pre-line bg-[var(--surface)] p-4 rounded-xl border border-[var(--border)]">
+                  {post.content}
+                </div>
+              </>
+            )}
 
             {/* Attached Garden Photo */}
             {post.photoUrl && (
@@ -325,6 +541,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                   <img
                     src={post.photoUrl}
                     alt="Garden Attachment"
+                    loading="lazy"
                     className="w-full h-auto max-h-96 object-contain mx-auto group-hover:scale-[1.01] transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white text-xs font-semibold">
@@ -353,7 +570,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
 
                 <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--surface)] text-[#5A6D57] text-xs font-medium border border-[var(--border)]">
                   <MessageSquare className="w-3.5 h-3.5 text-[var(--primary)]" />
-                  <span>{comments.length} Responses</span>
+                  <span>{displayedCommentCount} Responses</span>
                 </div>
               </div>
 
@@ -378,16 +595,31 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
               </div>
             </div>
 
-            {/* Responses List */}
-            <div className="space-y-4 pt-2">
+            {/* Comments Section */}
+            <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+                <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[var(--primary)]" />
                   <span>Community Responses</span>
-                  <span className="text-xs text-[var(--primary)] font-mono">({comments.length})</span>
+                  <span className="text-xs text-[var(--primary)] font-mono">({displayedCommentCount})</span>
                 </h3>
+                {commentsHasMore && (
+                  <button
+                    type="button"
+                    onClick={handleLoadOlderComments}
+                    disabled={isLoadingOlderComments}
+                    className="px-3 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold text-[var(--primary)] hover:bg-[var(--primary-soft)]/60 disabled:opacity-50"
+                  >
+                    {isLoadingOlderComments ? 'Loading...' : 'Load Older Comments'}
+                  </button>
+                )}
               </div>
 
-              {comments.length === 0 ? (
+              {isLoadingComments ? (
+                <div className="py-8 text-center">
+                  <Loader2 className="w-6 h-6 text-[var(--primary)] animate-spin mx-auto" />
+                </div>
+              ) : comments.length === 0 ? (
                 <div className="p-8 rounded-xl bg-[var(--surface)] border border-dashed border-[var(--border)] text-center space-y-2">
                   <MessageSquare className="w-8 h-8 text-[var(--text-secondary)] mx-auto" />
                   <p className="text-xs font-medium text-[#425449]">No responses yet</p>
@@ -399,6 +631,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                 <div className="space-y-3">
                   {comments.map((comment) => {
                     const isCommentAuthor = user?.uid && comment.userId === user.uid;
+                    const isEditingThis = editingCommentId === comment.id;
                     return (
                       <div
                         key={comment.id}
@@ -408,7 +641,6 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                             : 'bg-[var(--surface)] border-[var(--border)]'
                         }`}
                       >
-                        {/* Solution Badge */}
                         {comment.isSolution && (
                           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] font-bold text-[10px] uppercase tracking-wider mb-2 border border-[var(--primary)]/25">
                             <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary)]" />
@@ -432,12 +664,14 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] text-[#5A6D57]">{formatDate(comment.createdAt)}</span>
+                              <span className="text-[10px] text-[#5A6D57]">
+                                {formatDate(comment.createdAt)}
+                                {comment.editedAt ? ' (edited)' : ''}
+                              </span>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-1">
-                            {/* Author can designate solution for question posts */}
                             {isAuthor && post.category === 'question' && (
                               <button
                                 onClick={() => handleMarkSolution(comment)}
@@ -449,6 +683,19 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                               >
                                 <CheckCircle2 className="w-3 h-3" />
                                 {comment.isSolution ? 'Solution' : 'Mark Solution'}
+                              </button>
+                            )}
+
+                            {(isCommentAuthor || isMod) && !isEditingThis && (
+                              <button
+                                onClick={() => {
+                                  setEditingCommentId(comment.id!);
+                                  setEditingCommentText(comment.content);
+                                }}
+                                className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)]/60 transition-colors"
+                                title="Edit response"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
                               </button>
                             )}
 
@@ -472,17 +719,44 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Comment Body */}
-                        <div className="text-xs sm:text-sm text-[var(--text-primary)] mt-2.5 leading-relaxed whitespace-pre-line pl-10">
-                          {comment.content}
-                        </div>
+                        {isEditingThis ? (
+                          <div className="mt-2.5 pl-10 space-y-2">
+                            <input
+                              type="text"
+                              value={editingCommentText}
+                              onChange={(e) => setEditingCommentText(e.target.value)}
+                              className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)]"
+                            />
+                            <div className="flex gap-2 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setEditingCommentId(null)}
+                                className="px-2.5 py-1 text-[11px] text-[#5A6D57]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingComment}
+                                onClick={() => handleSaveCommentEdit(comment.id!)}
+                                className="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--surface)] text-[11px] font-bold"
+                              >
+                                {isSavingComment ? 'Saving...' : 'Save'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-xs sm:text-sm text-[var(--text-primary)] mt-2.5 leading-relaxed whitespace-pre-line pl-10">
+                            {comment.content}
+                          </div>
+                        )}
 
-                        {/* Comment Photo if attached */}
                         {comment.photoUrl && (
                           <div className="mt-2.5 pl-10">
                             <img
                               src={comment.photoUrl}
                               alt="Response attachment"
+                              loading="lazy"
                               className="max-h-48 rounded-xl border border-[var(--border)] object-cover"
                             />
                           </div>
@@ -496,19 +770,23 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Interactive Response Composer */}
-          <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-muted)]">
+          {/* Comment Composer Footer */}
+          <div className="p-4 border-t border-[var(--border)] bg-[var(--surface)]">
             {user ? (
-              <form onSubmit={handleAddComment} className="space-y-2.5">
+              <form onSubmit={handleAddComment} className="space-y-2">
                 {commentPhoto && (
-                  <div className="relative inline-block rounded-lg overflow-hidden border border-[var(--primary)]/25">
-                    <img src={commentPhoto} alt="Preview" className="h-16 w-16 object-cover" />
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] w-fit">
+                    <img src={commentPhoto} alt="Preview" className="w-12 h-12 rounded object-cover" />
                     <button
                       type="button"
-                      onClick={() => setCommentPhoto(null)}
-                      className="absolute top-1 right-1 p-0.5 rounded-full bg-[#202B26]/45 text-rose-700 hover:text-[var(--primary)]"
+                      onClick={() => {
+                        if (commentPhotoPath) void deleteCommunityMedia(commentPhotoPath);
+                        setCommentPhoto(null);
+                        setCommentPhotoPath(null);
+                      }}
+                      className="p-1 rounded-full bg-rose-500/20 text-rose-700 hover:bg-rose-500/40"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 )}
@@ -537,11 +815,12 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                   />
                   <button
                     type="button"
+                    disabled={isUploadingCommentPhoto}
                     onClick={() => fileInputRef.current?.click()}
-                    className="p-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[#5A6D57] hover:text-[#1E3310] hover:border-[var(--primary)]/50 transition-colors"
+                    className="p-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[#5A6D57] hover:text-[#1E3310] hover:border-[var(--primary)]/50 transition-colors disabled:opacity-50"
                     title="Attach botanical photo"
                   >
-                    <ImageIcon className="w-4 h-4" />
+                    {isUploadingCommentPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
                   </button>
 
                   <input
@@ -554,7 +833,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
 
                   <button
                     type="submit"
-                    disabled={isSubmittingComment || !commentText.trim() || !!commentWarning}
+                    disabled={isSubmittingComment || isUploadingCommentPhoto || !commentText.trim() || !!commentWarning}
                     className="px-4 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] font-bold text-xs transition-all shadow-[var(--shadow)] disabled:opacity-50 inline-flex items-center gap-1.5"
                   >
                     {isSubmittingComment ? (
@@ -584,17 +863,10 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
         {isPhotoZoomed && post.photoUrl && (
           <div 
             onClick={() => setIsPhotoZoomed(false)}
-            className="fixed inset-0 z-60 bg-black/95 flex items-center justify-center p-4 cursor-zoom-out"
+            className="fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-4 cursor-zoom-out"
           >
-            <img
-              src={post.photoUrl}
-              alt="Zoomed attachment"
-              className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
-            />
-            <button
-              onClick={() => setIsPhotoZoomed(false)}
-              className="absolute top-4 right-4 p-3 rounded-full bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--primary-soft)]/60 transition-colors"
-            >
+            <img src={post.photoUrl} alt="Full View" className="max-w-full max-h-full rounded-xl object-contain" />
+            <button className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20">
               <X className="w-6 h-6" />
             </button>
           </div>

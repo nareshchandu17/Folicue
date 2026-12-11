@@ -383,8 +383,13 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function canReadForumPostComments(postId) {
+      let parentData = get(/databases/$(database)/documents/forumPosts/$(postId)).data;
+      return parentData.status != 'deleted' && (parentData.status != 'hidden' || isModerator() || parentData.userId == request.auth.uid);
+    }
+
     match /forumPosts/{postId} {
-      allow get, list: if isSignedIn() && (resource.data.status != 'hidden' || isModerator() || resource.data.userId == request.auth.uid);
+      allow get, list: if isSignedIn() && resource.data.status != 'deleted' && (resource.data.status != 'hidden' || isModerator() || resource.data.userId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(postId) && isValidForumPostCreate(incoming());
       allow update: if isSignedIn() && isValidForumPostUpdate(incoming()) && (
         (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'status', 'isSolved', 'updatedAt', 'title', 'content', 'category', 'photoUrl', 'plantTag'])) ||
@@ -396,7 +401,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
 
       match /comments/{commentId} {
-        allow read: if isSignedIn() && (get(/databases/$(database)/documents/forumPosts/$(postId)).data.status != 'hidden' || isModerator() || get(/databases/$(database)/documents/forumPosts/$(postId)).data.userId == request.auth.uid);
+        allow read: if isSignedIn() && canReadForumPostComments(postId);
         allow create: if isSignedIn() && isValidId(commentId) && exists(/databases/$(database)/documents/forumPosts/$(postId)) && isValidForumCommentCreate(incoming(), postId);
         allow update: if isSignedIn() && isValidForumCommentUpdate(incoming()) && (
           (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'photoUrl', 'isSolution', 'updatedAt'])) ||

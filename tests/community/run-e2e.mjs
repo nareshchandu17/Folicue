@@ -11,6 +11,9 @@ const serverEnv = {
   VITE_FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || 'folicue-emulator',
   VITE_FIREBASE_API_KEY: 'fake-api-key',
   VITE_FIREBASE_AUTH_DOMAIN: 'localhost',
+  VITE_FIREBASE_STORAGE_BUCKET: `${process.env.FIREBASE_PROJECT_ID || 'folicue-emulator'}.appspot.com`,
+  VITE_FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1',
+  VITE_FIREBASE_STORAGE_EMULATOR_PORT: '9199',
   FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || 'folicue-emulator',
 };
 

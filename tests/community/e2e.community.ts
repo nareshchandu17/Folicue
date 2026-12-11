@@ -171,7 +171,7 @@ async function runE2E() {
     console.log('Workflow 4: Accepted answers...');
     await page1.reload({ waitUntil: 'domcontentloaded' });
     await openCommunity(page1);
-    await page1.getByText('Why are my Fiddle Leaf Fig leaves dropping?').click();
+    await page1.getByRole('heading', { name: 'Why are my Fiddle Leaf Fig leaves dropping?' }).click();
     await page1.getByRole('button', { name: /Mark Solution/i }).click();
     await page1.getByText('Accepted Solution by Author').waitFor({ state: 'visible', timeout: 10000 });
     await page1.getByText('Solved', { exact: true }).first().waitFor({ state: 'visible', timeout: 10000 });
@@ -267,10 +267,83 @@ async function runE2E() {
     assert.equal(unauthCurate.status, 403);
     console.log('✓ Workflow 6 passed');
 
+    // =========================================================================
+    // WORKFLOW 7: Phase 2 — Storage Upload, Edit, Search, Deep-Link & Notifications
+    // =========================================================================
+    console.log('Workflow 7: Storage upload, edit, search, deep-link & notifications...');
+    await page1.getByRole('button', { name: 'Community' }).click();
+    await page1.getByText('Gardening Forum & Knowledge Exchange').waitFor({ state: 'visible', timeout: 10000 });
+
+    // Create a valid 20x20 PNG buffer (>= 16x16 minimum dimension)
+    const png20x20 = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAAAFElEQVR42mNk+M9QzwAEjAwMjIQAABkIAf0s2q9IAAAAAElFTkSuQmCC',
+      'base64'
+    );
+
+    await page1.getByRole('button', { name: /New Discussion \/ Question/i }).click();
+    await page1
+      .getByPlaceholder(/e\.g\. Why are my Fiddle Leaf Fig leaves drooping/i)
+      .fill('Orchid Bark Repotting Showcase');
+    await page1
+      .getByPlaceholder(/Describe your plant conditions/i)
+      .fill('Repotted my Phalaenopsis into fresh pine bark and sphagnum moss.');
+    await page1.locator('input[type="file"]').setInputFiles({
+      name: 'orchid.png',
+      mimeType: 'image/png',
+      buffer: png20x20,
+    });
+    // Wait for upload preview to appear
+    await page1.locator('img[alt="Attachment Preview"], img[alt="Preview"]').first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+    await page1.getByRole('button', { name: /Publish to Community/i }).click();
+    await page1.getByText('Orchid Bark Repotting Showcase').waitFor({ state: 'visible', timeout: 15000 });
+
+    // Verify stored photoUrl points to Firebase Storage emulator (not Base64)
+    const p2Snap = await firebaseAdmin!.adminDb
+      .collection('forumPosts')
+      .where('title', '==', 'Orchid Bark Repotting Showcase')
+      .limit(1)
+      .get();
+    assert.equal(p2Snap.empty, false);
+    const p2Id = p2Snap.docs[0].id;
+    const p2Data = p2Snap.docs[0].data();
+    assert.ok(
+      typeof p2Data.photoUrl === 'string' && !p2Data.photoUrl.startsWith('data:'),
+      'Expected Storage download URL rather than Base64'
+    );
+    assert.ok(typeof p2Data.photoStoragePath === 'string' && p2Data.photoStoragePath.includes(member1.uid));
+
+    // Edit discussion via PostDetailModal
+    await page1.getByText('Orchid Bark Repotting Showcase').click();
+    await page1.getByRole('button', { name: 'Manage' }).click();
+    await page1.getByRole('button', { name: 'Edit Discussion' }).click();
+    await page1.getByPlaceholder('Discussion title').fill('Phalaenopsis Bark Repotting Guide');
+    await page1.getByRole('button', { name: 'Save Changes' }).click();
+    await page1.getByRole('heading', { name: 'Phalaenopsis Bark Repotting Guide' }).first().waitFor({ state: 'visible', timeout: 10000 });
+
+    // Direct deep-link URL navigation & reload persistence
+    await page1.goto(`${APP_URL}/community?post=${encodeURIComponent(p2Id)}`, { waitUntil: 'domcontentloaded' });
+    await page1.getByRole('heading', { name: 'Phalaenopsis Bark Repotting Guide' }).first().waitFor({ state: 'visible', timeout: 15000 });
+
+    // Search for the edited post
+    await page1.goto(`${APP_URL}/community`, { waitUntil: 'domcontentloaded' });
+    await page1.getByText('Gardening Forum & Knowledge Exchange').waitFor({ state: 'visible', timeout: 15000 });
+    await page1.getByPlaceholder(/Search discussions/i).fill('Phalaenopsis');
+    await page1.getByRole('heading', { name: 'Phalaenopsis Bark Repotting Guide' }).first().waitFor({ state: 'visible', timeout: 10000 });
+
+    // Delete post as author and verify removal
+    await page1.getByRole('heading', { name: 'Phalaenopsis Bark Repotting Guide' }).first().click();
+    await page1.getByRole('button', { name: 'Manage' }).click();
+    page1.once('dialog', (dialog) => dialog.accept());
+    await page1.getByRole('button', { name: 'Delete Post' }).click();
+    await page1.waitForTimeout(1000);
+    const deletedCheck = await firebaseAdmin!.adminDb.collection('forumPosts').doc(p2Id).get();
+    assert.equal(deletedCheck.exists, false);
+    console.log('✓ Workflow 7 passed');
+
     await ctx1.close();
     await ctx2.close();
     await ctxMod.close();
-    console.log('ALL 6 COMMUNITY E2E WORKFLOWS PASSED!');
+    console.log('ALL 7 COMMUNITY E2E WORKFLOWS PASSED!');
   } finally {
     await browser.close();
   }

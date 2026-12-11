@@ -15,7 +15,9 @@ import {
   ThumbsUp,
   ThumbsDown,
   Users,
-  AlertCircle
+  AlertCircle,
+  Pencil,
+  Trash2
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useCommunityTips } from '../hooks/useCommunityTips';
@@ -37,21 +39,29 @@ const CategoryIcon = ({ category, className }: { category: string; className?: s
 
 export function CommunityTips() {
   const [activeCategory, setActiveCategory] = useState('All');
+  const [curatedOnly, setCuratedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTipId, setEditingTipId] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | 'verify-email'>('verify-email');
-  const { user } = useAuth();
+  const { user, isModerator } = useAuth();
   
   const {
     tips,
     isLoading,
+    isLoadingMore,
     isSubmitting,
+    hasMore,
+    loadMoreTips,
     voteError,
     setVoteError,
     handleAddTip,
+    handleUpdateTip,
+    handleDeleteTip,
+    handleCurateTip,
     handleVote
-  } = useCommunityTips(activeCategory);
+  } = useCommunityTips(activeCategory, { curatedOnly, searchQuery });
 
   // Form State
   const [newTip, setNewTip] = useState({
@@ -81,24 +91,27 @@ export function CommunityTips() {
     if (!validate() || isSubmitting) return;
 
     try {
-      await handleAddTip(newTip);
-      setSuccessMessage('Protocol uploaded successfully to the collective database.');
+      if (editingTipId) {
+        await handleUpdateTip(editingTipId, newTip);
+        setSuccessMessage('Protocol updated successfully.');
+      } else {
+        await handleAddTip(newTip);
+        setSuccessMessage('Protocol uploaded successfully to the collective database.');
+      }
       setNewTip({ title: '', tip: '', plantCategory: 'Watering' });
+      setEditingTipId(null);
       setErrors({});
       setTimeout(() => {
         setIsModalOpen(false);
         setSuccessMessage(null);
-      }, 2000);
+      }, 1500);
     } catch (err: any) {
       const parsed = parseFirestoreError(err);
-      setSubmissionError(parsed.userMessage);
+      setSubmissionError(err?.message || parsed.userMessage);
     }
   };
 
-  const filteredTips = tips.filter(tip => 
-    tip.title?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    tip.tip.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredTips = tips;
 
   return (
     <div className="max-w-6xl mx-auto px-4 pb-12">
@@ -134,6 +147,18 @@ export function CommunityTips() {
                 {cat}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setCuratedOnly((prev) => !prev)}
+              className={`px-4 md:px-5 py-2 md:py-3 rounded-xl border text-[11px] md:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                curatedOnly
+                  ? 'bg-amber-500/20 text-amber-800 border-amber-400'
+                  : 'bg-[var(--surface-muted)] border-[var(--border)] text-[#425449] hover:border-amber-400/60'
+              }`}
+            >
+              <Award className="w-4 h-4" />
+              Curated Only
+            </button>
           </div>
 
           <button 
@@ -274,12 +299,17 @@ export function CommunityTips() {
                     "{tip.tip}"
                   </p>
 
-                  <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
-                    <div className="flex items-center gap-4">
+                  <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
                       <div className="flex items-center gap-1.5 group/vote">
                         <button 
                           onClick={() => handleVote(tip.id!, 'up')}
-                          className="p-1.5 rounded-lg hover:bg-[var(--primary-soft)]/65 text-[#5A6D57] hover:text-[#1E3310] transition-all active:scale-110 cursor-pointer"
+                          aria-label="Upvote tip"
+                          className={`p-1.5 rounded-lg transition-all active:scale-110 cursor-pointer ${
+                            tip.userVote === 'up'
+                              ? 'bg-[var(--primary)] text-[var(--surface)]'
+                              : 'hover:bg-[var(--primary-soft)]/65 text-[#5A6D57] hover:text-[#1E3310]'
+                          }`}
                         >
                           <ThumbsUp className="w-4 h-4" />
                         </button>
@@ -289,7 +319,12 @@ export function CommunityTips() {
                       <div className="flex items-center gap-1.5 group/vote">
                         <button 
                           onClick={() => handleVote(tip.id!, 'down')}
-                          className="p-1.5 rounded-lg hover:bg-rose-50 text-[#5A6D57] hover:text-rose-700 transition-all active:scale-110 cursor-pointer"
+                          aria-label="Downvote tip"
+                          className={`p-1.5 rounded-lg transition-all active:scale-110 cursor-pointer ${
+                            tip.userVote === 'down'
+                              ? 'bg-rose-600 text-white'
+                              : 'hover:bg-rose-50 text-[#5A6D57] hover:text-rose-700'
+                          }`}
                         >
                           <ThumbsDown className="w-4 h-4" />
                         </button>
@@ -297,7 +332,49 @@ export function CommunityTips() {
                       </div>
                     </div>
                     
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {isModerator && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCurateTip(tip.id, !tip.isCurated)}
+                          title={tip.isCurated ? 'Uncurate Tip' : 'Curate Tip'}
+                          className={`p-1.5 rounded-lg text-xs transition-colors ${
+                            tip.isCurated
+                              ? 'bg-amber-500/20 text-amber-800'
+                              : 'text-[#5A6D57] hover:bg-amber-500/10 hover:text-amber-700'
+                          }`}
+                        >
+                          <Award className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {(user?.uid === tip.userId || isModerator) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTipId(tip.id);
+                              setNewTip({
+                                title: tip.title || '',
+                                tip: tip.tip,
+                                plantCategory: tip.plantCategory || 'General',
+                              });
+                              setIsModalOpen(true);
+                            }}
+                            title="Edit Tip"
+                            className="p-1.5 rounded-lg text-[#5A6D57] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)]/60"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteTip(tip.id)}
+                            title="Delete Tip"
+                            className="p-1.5 rounded-lg text-[#5A6D57] hover:text-rose-700 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                       <div className="w-6 h-6 rounded-lg bg-[var(--surface-muted)] border border-[var(--primary)]/25 flex items-center justify-center text-[10px] font-black text-[var(--primary)]">
                         {tip.userName?.charAt(0)}
                       </div>
@@ -308,6 +385,19 @@ export function CommunityTips() {
               </motion.div>
             ))}
           </AnimatePresence>
+        </div>
+      )}
+
+      {hasMore && (
+        <div className="flex justify-center mt-8">
+          <button
+            type="button"
+            onClick={loadMoreTips}
+            disabled={isLoadingMore}
+            className="px-6 py-2.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--primary-soft)]/60 text-[var(--primary)] border border-[var(--border)] text-xs font-bold transition-all disabled:opacity-50"
+          >
+            {isLoadingMore ? 'Loading more tips...' : 'Load More Tips'}
+          </button>
         </div>
       )}
 

@@ -77,7 +77,17 @@ export const NotificationList: React.FC<NotificationListProps> = ({ isOpen, onCl
                     layout
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`p-4 rounded-2xl border transition-all relative group ${getBgColor(n.type)} ${!n.read ? 'ring-1 ring-green-500/20' : ''}`}
+                    className={`p-4 rounded-2xl border transition-all relative group ${n.link ? 'cursor-pointer hover:border-[var(--primary)]/40' : ''} ${getBgColor(n.type)} ${!n.read ? 'ring-1 ring-green-500/20' : ''}`}
+                    onClick={() => {
+                      if (n.id && !n.read) {
+                        void markRead(n.id);
+                      }
+                      if (n.link && typeof window !== 'undefined') {
+                        window.history.pushState({}, '', n.link);
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                        onClose();
+                      }
+                    }}
                   >
                     {!n.read && (
                       <div className="absolute top-4 right-4 w-2 h-2 rounded-full bg-green-400 shadow-glow-green" />

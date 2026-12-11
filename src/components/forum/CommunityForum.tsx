@@ -49,6 +49,10 @@ export const CommunityForum: React.FC<CommunityForumProps> = ({
   const {
     posts,
     isLoading,
+    isLoadingMore,
+    hasMore,
+    loadMorePosts,
+    loadPostById,
     activeCategory,
     setActiveCategory,
     sortBy,
@@ -60,6 +64,7 @@ export const CommunityForum: React.FC<CommunityForumProps> = ({
     pendingReports,
     isLoadingReports,
     handleCreatePost,
+    handleUpdatePost,
     handleToggleLike,
     handleDeletePost,
     handleTogglePin,
@@ -72,9 +77,49 @@ export const CommunityForum: React.FC<CommunityForumProps> = ({
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedPost, setSelectedPost] = useState<ForumPost | null>(null);
+  const [selectedPost, setSelectedPostState] = useState<ForumPost | null>(null);
   const [isGuidelinesOpen, setIsGuidelinesOpen] = useState(false);
   const [isModPanelOpen, setIsModPanelOpen] = useState(false);
+
+  const setSelectedPost = React.useCallback((post: ForumPost | null) => {
+    setSelectedPostState(post);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (post?.id) {
+        url.searchParams.set('post', post.id);
+      } else {
+        url.searchParams.delete('post');
+      }
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    }
+  }, []);
+
+  // Deep-link support: /community?post=<postId>
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromUrl = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const postId = params.get('post');
+      if (postId) {
+        const loaded = await loadPostById(postId);
+        if (loaded) {
+          setSelectedPostState(loaded);
+        }
+      }
+    };
+    void syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, [loadPostById]);
+
+  // Keep selectedPost synced when posts list updates (e.g. likes/edits)
+  React.useEffect(() => {
+    if (!selectedPost?.id) return;
+    const updated = posts.find((p) => p.id === selectedPost.id);
+    if (updated) {
+      setSelectedPostState(updated);
+    }
+  }, [posts, selectedPost?.id]);
   
   // Reporting state
   const [reportingTarget, setReportingTarget] = useState<{
@@ -266,17 +311,39 @@ export const CommunityForum: React.FC<CommunityForumProps> = ({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {posts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              hasLiked={post.id ? likedPostIds.has(post.id) : false}
-              onToggleLike={handleToggleLike}
-              onSelectPost={setSelectedPost}
-              onOpenReportModal={handleOpenReportModal}
-            />
-          ))}
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {posts.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                hasLiked={post.id ? likedPostIds.has(post.id) : false}
+                onToggleLike={handleToggleLike}
+                onSelectPost={setSelectedPost}
+                onOpenReportModal={handleOpenReportModal}
+              />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={loadMorePosts}
+                disabled={isLoadingMore}
+                className="px-6 py-2.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--primary-soft)]/60 text-[var(--primary)] border border-[var(--border)] text-xs font-bold transition-all inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                {isLoadingMore ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading more discussions...
+                  </>
+                ) : (
+                  'Load More Discussions'
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -295,6 +362,7 @@ export const CommunityForum: React.FC<CommunityForumProps> = ({
         onClose={() => setSelectedPost(null)}
         hasLiked={selectedPost?.id ? likedPostIds.has(selectedPost.id) : false}
         onToggleLike={handleToggleLike}
+        onUpdatePost={handleUpdatePost}
         onTogglePin={handleTogglePin}
         onToggleSolve={handleToggleSolve}
         onHidePost={handleHidePost}

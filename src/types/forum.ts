@@ -19,15 +19,19 @@ export interface ForumPost {
   content: string;
   category: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
   photoUrl?: string | null;
+  photoStoragePath?: string | null;
   plantTag?: string | null;
   likesCount: number;
   commentsCount: number;
+  trendingScore?: number;
+  searchTokens?: string[];
   isPinned?: boolean;
   isSolved?: boolean;
-  status: 'active' | 'hidden' | 'flagged';
+  status: 'active' | 'hidden' | 'flagged' | 'deleted';
   flagCount?: number;
   createdAt: any;
   updatedAt?: any;
+  editedAt?: any;
   hasLiked?: boolean;
 }
 
@@ -41,10 +45,13 @@ export interface ForumComment {
   authorRole?: CommunityRole;
   content: string;
   photoUrl?: string | null;
+  photoStoragePath?: string | null;
   isSolution?: boolean;
   likesCount: number;
   status: 'active' | 'hidden';
   createdAt: any;
+  updatedAt?: any;
+  editedAt?: any;
   hasLiked?: boolean;
 }
 

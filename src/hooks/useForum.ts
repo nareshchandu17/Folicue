@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   ForumPost, 
   ForumCategory, 
@@ -6,8 +6,10 @@ import {
   ReportReason
 } from '../types/forum';
 import { 
-  subscribeToForumPosts, 
-  createForumPost, 
+  fetchForumPostsPage,
+  fetchForumPostById,
+  createForumPost,
+  updateForumPost,
   toggleLikePost, 
   getUserLikedPostIds,
   deleteForumPost,
@@ -24,17 +26,32 @@ export type ForumSortOption = 'trending' | 'newest' | 'unanswered' | 'solved' | 
 export function useForum() {
   const { user, isModerator: isUserMod, userRole } = useAuth();
   const [posts, setPosts] = useState<ForumPost[]>([]);
+  const [pinnedPosts, setPinnedPosts] = useState<ForumPost[]>([]);
   const [activeCategory, setActiveCategory] = useState<ForumCategory>('all');
   const [sortBy, setSortBy] = useState<ForumSortOption>('trending');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Moderation Queue state
   const [pendingReports, setPendingReports] = useState<ForumReport[]>([]);
   const [isLoadingReports, setIsLoadingReports] = useState(false);
+
+  const requestSeqRef = useRef(0);
+
+  // Debounce search query (300ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   // Load user likes
   const refreshUserLikes = useCallback(async () => {
@@ -72,16 +89,87 @@ export function useForum() {
     }
   }, [user, refreshUserLikes, isUserMod, loadReports]);
 
-  // Subscribe to real-time posts
-  useEffect(() => {
-    setIsLoading(true);
-    const unsubscribe = subscribeToForumPosts((livePosts) => {
-      setPosts(livePosts);
+  // Load initial page whenever filters, sort, debounced search, or user change
+  const refreshFeed = useCallback(async () => {
+    if (!user) {
+      setPosts([]);
+      setPinnedPosts([]);
+      setNextCursor(null);
+      setHasMore(false);
       setIsLoading(false);
-    }, activeCategory, isUserMod);
+      return;
+    }
 
-    return () => unsubscribe();
-  }, [activeCategory, isUserMod]);
+    const reqId = ++requestSeqRef.current;
+    setIsLoading(true);
+    setActionError(null);
+    try {
+      const res = await fetchForumPostsPage({
+        sort: sortBy,
+        category: activeCategory,
+        q: debouncedQuery,
+        limit: 20,
+      });
+      if (reqId !== requestSeqRef.current) return;
+
+      setPinnedPosts(res.pinnedPosts || []);
+      setPosts(res.posts || []);
+      setNextCursor(res.nextCursor);
+      setHasMore(res.hasMore);
+
+      const liked = new Set<string>(likedPostIds);
+      [...(res.pinnedPosts || []), ...(res.posts || [])].forEach((p) => {
+        if (p.id && p.hasLiked) liked.add(p.id);
+      });
+      setLikedPostIds(liked);
+    } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
+      setActionError(err.message || 'Failed to load discussions.');
+    } finally {
+      if (reqId === requestSeqRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, [user, sortBy, activeCategory, debouncedQuery]);
+
+  useEffect(() => {
+    void refreshFeed();
+  }, [refreshFeed]);
+
+  const loadMorePosts = useCallback(async () => {
+    if (!user || !hasMore || !nextCursor || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await fetchForumPostsPage({
+        sort: sortBy,
+        category: activeCategory,
+        q: debouncedQuery,
+        limit: 20,
+        cursor: nextCursor,
+      });
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const nextItems = (res.posts || []).filter((p) => p.id && !seen.has(p.id));
+        return [...prev, ...nextItems];
+      });
+      setNextCursor(res.nextCursor);
+      setHasMore(res.hasMore);
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to load more discussions.');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [user, hasMore, nextCursor, isLoadingMore, sortBy, activeCategory, debouncedQuery]);
+
+  const loadPostById = useCallback(async (postId: string): Promise<ForumPost | null> => {
+    const existing = [...pinnedPosts, ...posts].find((p) => p.id === postId);
+    if (existing) return existing;
+    try {
+      return await fetchForumPostById(postId);
+    } catch {
+      return null;
+    }
+  }, [pinnedPosts, posts]);
 
   // Add new post
   const handleCreatePost = async (data: {
@@ -89,6 +177,7 @@ export function useForum() {
     content: string;
     category: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
     photoUrl?: string | null;
+    photoStoragePath?: string | null;
     plantTag?: string | null;
   }) => {
     setIsSubmitting(true);
@@ -105,6 +194,7 @@ export function useForum() {
         content: data.content,
         category: data.category,
         photoUrl: data.photoUrl,
+        photoStoragePath: data.photoStoragePath,
         plantTag: data.plantTag,
         likesCount: 0,
         commentsCount: 0,
@@ -125,6 +215,33 @@ export function useForum() {
     }
   };
 
+  // Edit post
+  const handleUpdatePost = async (
+    postId: string,
+    data: {
+      title?: string;
+      content?: string;
+      category?: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
+      photoUrl?: string | null;
+      photoStoragePath?: string | null;
+      plantTag?: string | null;
+    }
+  ) => {
+    setActionError(null);
+    await updateForumPost(postId, data);
+    const patch = (p: ForumPost) =>
+      p.id === postId
+        ? {
+            ...p,
+            ...data,
+            updatedAt: new Date(),
+            editedAt: new Date(),
+          }
+        : p;
+    setPosts((prev) => prev.map(patch));
+    setPinnedPosts((prev) => prev.map(patch));
+  };
+
   // Transaction-safe Upvote/Like toggle
   const handleToggleLike = async (postId: string) => {
     if (!user) {
@@ -134,7 +251,6 @@ export function useForum() {
     setActionError(null);
     const hasLiked = likedPostIds.has(postId);
 
-    // Optimistic state
     setLikedPostIds(prev => {
       const next = new Set(prev);
       if (hasLiked) next.delete(postId);
@@ -142,15 +258,11 @@ export function useForum() {
       return next;
     });
 
-    setPosts(prev => prev.map(p => {
-      if (p.id === postId) {
-        return {
-          ...p,
-          likesCount: Math.max(0, p.likesCount + (hasLiked ? -1 : 1))
-        };
-      }
-      return p;
-    }));
+    const applyLikes = (delta: number) => (p: ForumPost) =>
+      p.id === postId ? { ...p, likesCount: Math.max(0, (p.likesCount || 0) + delta) } : p;
+
+    setPosts(prev => prev.map(applyLikes(hasLiked ? -1 : 1)));
+    setPinnedPosts(prev => prev.map(applyLikes(hasLiked ? -1 : 1)));
 
     try {
       const result = await toggleLikePost(postId, hasLiked);
@@ -160,19 +272,21 @@ export function useForum() {
         else next.delete(postId);
         return next;
       });
-      setPosts(prev => prev.map(p => (p.id === postId ? { ...p, likesCount: result.likesCount } : p)));
+      const setLikes = (p: ForumPost) => (p.id === postId ? { ...p, likesCount: result.likesCount } : p);
+      setPosts(prev => prev.map(setLikes));
+      setPinnedPosts(prev => prev.map(setLikes));
     } catch (err: any) {
       setActionError(err.message || 'Failed to update like.');
       await refreshUserLikes();
     }
   };
 
-  // Moderator / Author actions (strictly server-enforced)
   const handleDeletePost = async (postId: string) => {
     setActionError(null);
     try {
       await deleteForumPost(postId);
       setPosts(prev => prev.filter(p => p.id !== postId));
+      setPinnedPosts(prev => prev.filter(p => p.id !== postId));
     } catch (err: any) {
       setActionError(err.message || 'Failed to delete post.');
       throw err;
@@ -184,6 +298,8 @@ export function useForum() {
     try {
       const res = await togglePinPost(postId, currentPinned);
       setPosts(prev => prev.map(p => p.id === postId ? { ...p, isPinned: res.isPinned } : p));
+      setPinnedPosts(prev => prev.map(p => p.id === postId ? { ...p, isPinned: res.isPinned } : p));
+      void refreshFeed();
     } catch (err: any) {
       setActionError(err.message || 'Failed to update pin status.');
       throw err;
@@ -198,7 +314,9 @@ export function useForum() {
     setActionError(null);
     try {
       const res = await hideForumPost(postId, status);
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, status: res.status } : p));
+      const patch = (p: ForumPost) => (p.id === postId ? { ...p, status: res.status } : p);
+      setPosts(prev => prev.map(patch));
+      setPinnedPosts(prev => prev.map(patch));
     } catch (err: any) {
       setActionError(err.message || 'Failed to update post visibility.');
       throw err;
@@ -226,59 +344,30 @@ export function useForum() {
     setPendingReports(prev => prev.filter(r => r.id !== reportId));
   };
 
-  // Filtered & Sorted list
-  const filteredPosts = useMemo(() => {
-    const result = posts.filter(post => {
+  // Combine bounded pinned posts (deduplicated) + paginated feed posts
+  const combinedPosts = useMemo(() => {
+    const pinnedIds = new Set(pinnedPosts.map((p) => p.id));
+    const regular = posts.filter((p) => !pinnedIds.has(p.id));
+    const merged = [...pinnedPosts, ...regular];
+
+    return merged.filter((post) => {
+      if (post.status === 'deleted') return false;
       if (post.status === 'hidden' && !isUserMod && post.userId !== user?.uid) {
         return false;
       }
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesTitle = post.title?.toLowerCase().includes(q);
-        const matchesContent = post.content?.toLowerCase().includes(q);
-        const matchesTag = post.plantTag?.toLowerCase().includes(q);
-        const matchesAuthor = post.userName?.toLowerCase().includes(q);
-        if (!matchesTitle && !matchesContent && !matchesTag && !matchesAuthor) {
-          return false;
-        }
-      }
-
-      if (sortBy === 'my-posts') {
-        return post.userId === user?.uid;
-      }
-
-      if (sortBy === 'unanswered') {
-        return post.category === 'question' && (!post.commentsCount || post.commentsCount === 0);
-      }
-
-      if (sortBy === 'solved') {
-        return post.isSolved === true;
-      }
-
       return true;
     });
-
-    return result.sort((a, b) => {
-      if (a.isPinned && !b.isPinned) return -1;
-      if (!a.isPinned && b.isPinned) return 1;
-
-      if (sortBy === 'trending') {
-        const scoreA = (a.likesCount || 0) * 2 + (a.commentsCount || 0) * 3;
-        const scoreB = (b.likesCount || 0) * 2 + (b.commentsCount || 0) * 3;
-        return scoreB - scoreA;
-      }
-
-      const timeA = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : (a.createdAt instanceof Date ? a.createdAt.getTime() : 0);
-      const timeB = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : (b.createdAt instanceof Date ? b.createdAt.getTime() : 0);
-      return timeB - timeA;
-    });
-  }, [posts, searchQuery, sortBy, user?.uid, isUserMod]);
+  }, [pinnedPosts, posts, isUserMod, user?.uid]);
 
   return {
-    posts: filteredPosts,
+    posts: combinedPosts,
     rawPosts: posts,
     isLoading,
+    isLoadingMore,
+    hasMore,
+    loadMorePosts,
+    refreshFeed,
+    loadPostById,
     isSubmitting,
     actionError,
     setActionError,
@@ -293,6 +382,7 @@ export function useForum() {
     pendingReports,
     isLoadingReports,
     handleCreatePost,
+    handleUpdatePost,
     handleToggleLike,
     handleDeletePost,
     handleTogglePin,

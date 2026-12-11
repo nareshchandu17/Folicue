@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { ForumCategory } from '../../types/forum';
 import { checkContentSafety } from '../../utils/moderation';
-import { compressImage } from '../../utils/imageCompressor';
+import { uploadCommunityImage, deleteCommunityMedia } from '../../services/communityMedia';
 
 interface CreatePostModalProps {
   isOpen: boolean;
@@ -29,6 +29,7 @@ interface CreatePostModalProps {
     content: string;
     category: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
     photoUrl?: string | null;
+    photoStoragePath?: string | null;
     plantTag?: string | null;
   }) => Promise<string>;
   suggestedPlants?: { name: string; scientificName: string }[];
@@ -89,7 +90,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const [content, setContent] = useState('');
   const [plantTag, setPlantTag] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoStoragePath, setPhotoStoragePath] = useState<string | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [photoInputMode, setPhotoInputMode] = useState<'upload' | 'url'>('upload');
   const [urlInput, setUrlInput] = useState('');
   
@@ -116,40 +119,43 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setFormError('Please select a valid image file (JPG, PNG, WebP).');
-      return;
-    }
-
+    setFormError(null);
+    setIsUploadingPhoto(true);
     try {
-      const compressed = await compressImage(file, {
-        maxDimension: 1200,
-        targetMaxSizeBytes: 500 * 1024,
-        initialQuality: 0.8
-      });
-      setPhotoUrl(compressed.base64);
-      setPhotoPreview(compressed.base64);
-    } catch (err) {
-      console.warn('Post image compression fallback:', err);
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = reader.result as string;
-        setPhotoUrl(result);
-        setPhotoPreview(result);
-      };
-      reader.readAsDataURL(file);
+      if (photoStoragePath) {
+        await deleteCommunityMedia(photoStoragePath);
+      }
+      const uploaded = await uploadCommunityImage(file, 'posts');
+      setPhotoUrl(uploaded.url);
+      setPhotoStoragePath(uploaded.storagePath);
+      setPhotoPreview(uploaded.url);
+    } catch (err: any) {
+      setFormError(err?.message || 'Failed to upload image. Please try another file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } finally {
+      setIsUploadingPhoto(false);
     }
   };
 
   const handleApplyUrl = () => {
     if (!urlInput.trim()) return;
-    setPhotoUrl(urlInput.trim());
-    setPhotoPreview(urlInput.trim());
+    const trimmed = urlInput.trim();
+    if (!trimmed.startsWith('https://')) {
+      setFormError('External image URLs must use HTTPS.');
+      return;
+    }
+    setPhotoUrl(trimmed);
+    setPhotoStoragePath(null);
+    setPhotoPreview(trimmed);
     setUrlInput('');
   };
 
   const handleRemovePhoto = () => {
+    if (photoStoragePath) {
+      void deleteCommunityMedia(photoStoragePath);
+    }
     setPhotoUrl(null);
+    setPhotoStoragePath(null);
     setPhotoPreview(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -158,6 +164,10 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     e.preventDefault();
     setFormError(null);
 
+    if (isUploadingPhoto) {
+      setFormError('Please wait for your image upload to finish.');
+      return;
+    }
     if (title.trim().length < 3) {
       setFormError('Title must be at least 3 characters.');
       return;
@@ -180,8 +190,10 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         content: content.trim(),
         category,
         photoUrl,
+        photoStoragePath,
         plantTag: plantTag.trim() || undefined
       });
+      setPhotoStoragePath(null);
       // Reset form
       setTitle('');
       setContent('');

@@ -92,7 +92,7 @@ export default function App() {
     const initialTab = getTabFromUrl();
     const expectedPath = initialTab === 'home' ? '/' : `/${initialTab}`;
     if (window.location.pathname !== expectedPath && !window.location.pathname.startsWith('/api')) {
-      window.history.replaceState({ tab: initialTab }, '', expectedPath);
+      window.history.replaceState({ tab: initialTab }, '', expectedPath + window.location.search);
     }
 
     return () => {

@@ -96,6 +96,7 @@ export const PostCard: React.FC<PostCardProps> = ({
 
           <span className="text-[11px] text-[#5A6D57] font-medium">
             {formatDate(post.createdAt)}
+            {post.editedAt ? ' (edited)' : ''}
           </span>
         </div>
 
@@ -134,6 +135,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             <img
               src={post.photoUrl}
               alt={post.title}
+              loading="lazy"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             />
             <div className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-[#202B26]/45 backdrop-blur-sm text-[10px] text-[#425449] flex items-center gap-1 border border-[var(--border)]">

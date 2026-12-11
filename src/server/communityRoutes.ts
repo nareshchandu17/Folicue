@@ -5,6 +5,7 @@ import {
   requireRole,
   requireVerifiedEmail,
 } from './authMiddleware';
+import { rateLimitMutation } from './rateLimiter';
 import {
   AssignRoleSchema,
   CreateCommentSchema,
@@ -17,7 +18,9 @@ import {
   PostVisibilitySchema,
   ProcessReportSchema,
   TipVoteSchema,
+  UpdateCommentSchema,
   UpdatePostSchema,
+  UpdateTipSchema,
 } from './communitySchemas';
 import {
   assignCommunityRole,
@@ -29,7 +32,11 @@ import {
   deleteComment,
   deleteCommunityTip,
   deleteForumPost,
+  getForumPostById,
+  listCommunityTips,
   listPendingReports,
+  listPostComments,
+  listForumPosts,
   markCommentAsSolution,
   processForumReport,
   setPostPinned,
@@ -37,10 +44,15 @@ import {
   submitForumReport,
   togglePostLike,
   toggleTipVote,
+  updateComment,
+  updateCommunityTip,
   updateForumPost,
 } from './communityService';
 
 export const communityRouter = express.Router();
+
+const writeLimiter = rateLimitMutation({ scope: 'community_write', maxRequests: 30, windowMs: 60_000 });
+const reportLimiter = rateLimitMutation({ scope: 'community_report', maxRequests: 10, windowMs: 600_000 });
 
 function handleRouteError(res: express.Response, err: unknown) {
   if (err instanceof ZodError) {
@@ -72,6 +84,7 @@ communityRouter.post(
   authenticateUser,
   requireVerifiedEmail,
   requireRole('admin'),
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = AssignRoleSchema.parse(req.body);
@@ -85,14 +98,47 @@ communityRouter.post(
 
 // --- Forum Posts ---
 
+communityRouter.get(
+  '/posts',
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const sort = (req.query.sort as any) || 'trending';
+      const category = (req.query.category as string) || 'all';
+      const q = (req.query.q as string) || '';
+      const limit = req.query.limit ? Number(req.query.limit) : 20;
+      const cursor = (req.query.cursor as string) || undefined;
+      const result = await listForumPosts(req.user!, { sort, category, q, limit, cursor });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
+communityRouter.get(
+  '/posts/:postId',
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const post = await getForumPostById(req.user!, String(req.params.postId));
+      return res.json({ post });
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
 communityRouter.post(
   '/posts',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = CreatePostSchema.parse(req.body);
-      const result = await createForumPost(req.user!, parsed);
+      const idemKey = req.header('Idempotency-Key') || undefined;
+      const result = await createForumPost(req.user!, parsed, idemKey);
       return res.status(201).json(result);
     } catch (err) {
       return handleRouteError(res, err);
@@ -104,6 +150,7 @@ communityRouter.patch(
   '/posts/:postId',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = UpdatePostSchema.parse(req.body);
@@ -119,6 +166,7 @@ communityRouter.delete(
   '/posts/:postId',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const result = await deleteForumPost(req.user!, String(req.params.postId));
@@ -133,6 +181,7 @@ communityRouter.post(
   '/posts/:postId/like',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const result = await togglePostLike(req.user!, String(req.params.postId));
@@ -148,6 +197,7 @@ communityRouter.post(
   authenticateUser,
   requireVerifiedEmail,
   requireRole('moderator', 'admin'),
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = PinPostSchema.parse(req.body);
@@ -164,6 +214,7 @@ communityRouter.post(
   authenticateUser,
   requireVerifiedEmail,
   requireRole('moderator', 'admin'),
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = PostVisibilitySchema.parse(req.body);
@@ -177,15 +228,53 @@ communityRouter.post(
 
 // --- Comments ---
 
+communityRouter.get(
+  '/posts/:postId/comments',
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 20;
+      const cursor = (req.query.cursor as string) || undefined;
+      const result = await listPostComments(req.user!, String(req.params.postId), { limit, cursor });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
 communityRouter.post(
   '/posts/:postId/comments',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = CreateCommentSchema.parse(req.body);
-      const result = await createComment(req.user!, String(req.params.postId), parsed);
+      const idemKey = req.header('Idempotency-Key') || undefined;
+      const result = await createComment(req.user!, String(req.params.postId), parsed, idemKey);
       return res.status(201).json(result);
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
+communityRouter.patch(
+  '/posts/:postId/comments/:commentId',
+  authenticateUser,
+  requireVerifiedEmail,
+  writeLimiter,
+  async (req, res) => {
+    try {
+      const parsed = UpdateCommentSchema.parse(req.body);
+      const result = await updateComment(
+        req.user!,
+        String(req.params.postId),
+        String(req.params.commentId),
+        parsed
+      );
+      return res.json(result);
     } catch (err) {
       return handleRouteError(res, err);
     }
@@ -196,6 +285,7 @@ communityRouter.delete(
   '/posts/:postId/comments/:commentId',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const result = await deleteComment(
@@ -214,6 +304,7 @@ communityRouter.post(
   '/posts/:postId/comments/:commentId/solution',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = MarkSolutionSchema.parse(req.body);
@@ -236,6 +327,7 @@ communityRouter.post(
   '/reports',
   authenticateUser,
   requireVerifiedEmail,
+  reportLimiter,
   async (req, res) => {
     try {
       const parsed = CreateReportSchema.parse(req.body);
@@ -267,6 +359,7 @@ communityRouter.post(
   authenticateUser,
   requireVerifiedEmail,
   requireRole('moderator', 'admin'),
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = ProcessReportSchema.parse(req.body);
@@ -280,15 +373,51 @@ communityRouter.post(
 
 // --- Community Tips ---
 
+communityRouter.get(
+  '/tips',
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const category = (req.query.category as string) || 'All';
+      const curatedOnly = req.query.curatedOnly === 'true';
+      const q = (req.query.q as string) || '';
+      const limit = req.query.limit ? Number(req.query.limit) : 20;
+      const cursor = (req.query.cursor as string) || undefined;
+      const result = await listCommunityTips(req.user!, { category, curatedOnly, q, limit, cursor });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
 communityRouter.post(
   '/tips',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = CreateTipSchema.parse(req.body);
-      const result = await createCommunityTip(req.user!, parsed);
+      const idemKey = req.header('Idempotency-Key') || undefined;
+      const result = await createCommunityTip(req.user!, parsed, idemKey);
       return res.status(201).json(result);
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
+communityRouter.patch(
+  '/tips/:tipId',
+  authenticateUser,
+  requireVerifiedEmail,
+  writeLimiter,
+  async (req, res) => {
+    try {
+      const parsed = UpdateTipSchema.parse(req.body);
+      const result = await updateCommunityTip(req.user!, String(req.params.tipId), parsed);
+      return res.json(result);
     } catch (err) {
       return handleRouteError(res, err);
     }
@@ -299,6 +428,7 @@ communityRouter.post(
   '/tips/:tipId/vote',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = TipVoteSchema.parse(req.body);
@@ -314,6 +444,7 @@ communityRouter.delete(
   '/tips/:tipId',
   authenticateUser,
   requireVerifiedEmail,
+  writeLimiter,
   async (req, res) => {
     try {
       const result = await deleteCommunityTip(req.user!, String(req.params.tipId));
@@ -329,6 +460,7 @@ communityRouter.post(
   authenticateUser,
   requireVerifiedEmail,
   requireRole('moderator', 'admin'),
+  writeLimiter,
   async (req, res) => {
     try {
       const parsed = CurateTipSchema.parse(req.body);

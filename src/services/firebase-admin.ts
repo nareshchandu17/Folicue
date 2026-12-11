@@ -2,11 +2,16 @@ import { cert, getApp, getApps, initializeApp, App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
+import { getStorage } from 'firebase-admin/storage';
 
 const isEmulatorEnvironment = (): boolean => {
   return (
     process.env.NODE_ENV !== 'production' &&
-    Boolean(process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST)
+    Boolean(
+      process.env.FIRESTORE_EMULATOR_HOST ||
+        process.env.FIREBASE_AUTH_EMULATOR_HOST ||
+        process.env.FIREBASE_STORAGE_EMULATOR_HOST
+    )
   );
 };
 
@@ -22,6 +27,17 @@ const getFirebaseAdmin = () => {
   }
 
   try {
+    let firestoreConfig: any = {};
+    try {
+      firestoreConfig = require('../../firebase-applet-config.json');
+    } catch {}
+
+    const storageBucket =
+      process.env.FIREBASE_STORAGE_BUCKET ||
+      process.env.VITE_FIREBASE_STORAGE_BUCKET ||
+      firestoreConfig?.storageBucket ||
+      `${process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'folicue-emulator'}.appspot.com`;
+
     let app: App;
     if (getApps().length > 0) {
       app = getApp();
@@ -31,7 +47,7 @@ const getFirebaseAdmin = () => {
         process.env.GCLOUD_PROJECT ||
         process.env.VITE_FIREBASE_PROJECT_ID ||
         'folicue-emulator';
-      app = initializeApp({ projectId });
+      app = initializeApp({ projectId, storageBucket });
     } else if (hasServiceAccount) {
       const serviceAccountJson = Buffer.from(
         process.env.FIREBASE_SERVICE_ACCOUNT_BASE64!,
@@ -40,6 +56,7 @@ const getFirebaseAdmin = () => {
       const serviceAccount = JSON.parse(serviceAccountJson);
       app = initializeApp({
         credential: cert(serviceAccount),
+        storageBucket: serviceAccount.project_id ? `${serviceAccount.project_id}.appspot.com` : storageBucket,
       });
     } else {
       const projectId =
@@ -47,13 +64,8 @@ const getFirebaseAdmin = () => {
         process.env.VITE_FIREBASE_PROJECT_ID ||
         process.env.GCLOUD_PROJECT ||
         'folicue-emulator';
-      app = initializeApp({ projectId });
+      app = initializeApp({ projectId, storageBucket });
     }
-
-    let firestoreConfig: any = {};
-    try {
-      firestoreConfig = require('../../firebase-applet-config.json');
-    } catch {}
 
     const db = getFirestore(app);
     const databaseId =
@@ -69,6 +81,7 @@ const getFirebaseAdmin = () => {
       adminDb: db,
       adminAuth: getAuth(app),
       adminMessaging: getMessaging(app),
+      adminStorage: getStorage(app),
     };
   } catch (e) {
     console.error('Failed to initialize Firebase Admin:', e);
