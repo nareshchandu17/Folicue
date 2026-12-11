@@ -45,7 +45,11 @@ try {
     process.platform === 'win32' ? 'npx.cmd' : 'npx',
     ['tsx', 'tests/community/e2e.community.ts'],
     {
-      env: { ...serverEnv, E2E_APP_URL: APP_URL },
+      env: {
+        ...serverEnv,
+        E2E_APP_URL: APP_URL,
+        E2E_SCREENSHOT_DIR: process.env.E2E_SCREENSHOT_DIR || '',
+      },
       stdio: 'inherit',
       shell: process.platform === 'win32',
     }

@@ -32,6 +32,7 @@ import {
   deleteComment,
   deleteCommunityTip,
   deleteForumPost,
+  getCommunityTipById,
   getForumPostById,
   listCommunityTips,
   listPendingReports,
@@ -385,6 +386,19 @@ communityRouter.get(
       const cursor = (req.query.cursor as string) || undefined;
       const result = await listCommunityTips(req.user!, { category, curatedOnly, q, limit, cursor });
       return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err);
+    }
+  }
+);
+
+communityRouter.get(
+  '/tips/:tipId',
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const tip = await getCommunityTipById(req.user!, String(req.params.tipId));
+      return res.json({ tip });
     } catch (err) {
       return handleRouteError(res, err);
     }

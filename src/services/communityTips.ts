@@ -51,6 +51,14 @@ export async function fetchTipsPage(params: {
   });
 }
 
+export async function fetchTipById(tipId: string): Promise<CommunityTip> {
+  const res = await communityFetch<{ tip: CommunityTip }>(
+    `/api/community/tips/${encodeURIComponent(tipId)}`,
+    { method: 'GET' }
+  );
+  return res.tip;
+}
+
 export async function submitTip(tipData: { 
   tip: string; 
   title?: string; 

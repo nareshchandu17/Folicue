@@ -792,6 +792,7 @@ export async function listPostComments(
 
   const comments = pageDocs
     .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((c: any) => isMod || c.status !== 'hidden' || c.userId === actor?.uid)
     .reverse();
 
   const nextCursor =
@@ -1451,6 +1452,16 @@ async function getTipVoteMap(uid: string | undefined, tipIds: string[]): Promise
     // Non-fatal
   }
   return map;
+}
+
+export async function getCommunityTipById(actor: AuthenticatedUser | null, tipId: string) {
+  const db = getDb();
+  const snap = await db.collection('communityTips').doc(tipId).get();
+  if (!snap.exists) {
+    throw new CommunityServiceError('Community tip not found.', 404);
+  }
+  const voteMap = await getTipVoteMap(actor?.uid, [snap.id]);
+  return { id: snap.id, ...snap.data(), userVote: voteMap.get(snap.id) ?? null };
 }
 
 /**
