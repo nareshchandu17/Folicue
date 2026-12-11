@@ -16,7 +16,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { ForumPost } from '../../types/forum';
-import { isModerator } from '../../utils/moderation';
+import { isPrivilegedRole } from '../../utils/moderation';
 
 interface PostCardProps {
   post: ForumPost;
@@ -155,7 +155,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           />
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{post.userName}</span>
-            {isModerator(post.userEmail) && (
+            {isPrivilegedRole(post.authorRole) && (
               <span className="px-1 py-0.2 rounded bg-[var(--warning-bg)] text-amber-700 font-mono text-[8px] uppercase font-bold shrink-0">
                 Mod
               </span>

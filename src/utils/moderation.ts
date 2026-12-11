@@ -1,19 +1,13 @@
 // Content moderation utilities & positive environment guardians
+import type { CommunityRole } from '../types/forum';
 
 const BANNED_PATTERNS = [
   /\b(hate|slur|scam|viagra|casino|nude|porn|crypto\s*bot|giveaway\s*free|free\s*bitcoin|kill|idiot|stupid|asshole|bitch|bastard|fuck|shit)\b/i,
   /\b(buy\s*now\s*at\s*https?:\/\/|t\.me\/|wa\.me\/)\b/i
 ];
 
-export const ADMIN_EMAILS = [
-  'nareshchandu27@gmail.com',
-  'admin@floravia.botanical',
-  'moderator@floravia.botanical'
-];
-
-export function isModerator(email?: string | null): boolean {
-  if (!email) return false;
-  return ADMIN_EMAILS.includes(email.toLowerCase().trim());
+export function isPrivilegedRole(role?: CommunityRole | null): boolean {
+  return role === 'moderator' || role === 'admin';
 }
 
 export interface ContentSafetyResult {

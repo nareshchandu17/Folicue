@@ -1,15 +1,12 @@
 import { 
   collection, 
-  addDoc, 
   query, 
   where, 
   orderBy, 
   onSnapshot, 
-  serverTimestamp,
-  deleteDoc,
-  doc
 } from 'firebase/firestore';
-import { db, auth } from './firebase';
+import { db } from './firebase';
+import { communityFetch } from './communityApi';
 
 export interface CommunityTip {
   id: string;
@@ -19,6 +16,8 @@ export interface CommunityTip {
   title?: string;
   tip: string;
   isCurated: boolean;
+  upvotes?: number;
+  downvotes?: number;
   createdAt: any;
 }
 
@@ -26,16 +25,14 @@ export async function submitTip(tipData: {
   tip: string; 
   title?: string; 
   plantCategory?: string;
-  userName?: string;
 }) {
-  if (!auth.currentUser) throw new Error('User must be signed in to submit a tip');
-
-  const tipRef = collection(db, 'communityTips');
-  return await addDoc(tipRef, {
-    ...tipData,
-    userId: auth.currentUser.uid,
-    isCurated: false,
-    createdAt: serverTimestamp()
+  return await communityFetch<{ id: string }>('/api/community/tips', {
+    method: 'POST',
+    body: {
+      title: tipData.title,
+      tip: tipData.tip,
+      plantCategory: tipData.plantCategory,
+    },
   });
 }
 
@@ -52,11 +49,25 @@ export function subscribeToTips(callback: (tips: CommunityTip[]) => void, curate
       ...doc.data()
     })) as CommunityTip[];
     callback(tips);
+  }, (err) => {
+    console.warn('Community tips snapshot warning:', err.message);
+    callback([]);
   });
 }
 
 export async function deleteTip(tipId: string) {
-  if (!auth.currentUser) throw new Error('User must be signed in to delete a tip');
-  const tipRef = doc(db, 'communityTips', tipId);
-  return await deleteDoc(tipRef);
+  return await communityFetch<{ id: string; deleted: boolean }>(
+    `/api/community/tips/${encodeURIComponent(tipId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function curateTip(tipId: string, isCurated: boolean) {
+  return await communityFetch<{ id: string; isCurated: boolean }>(
+    `/api/community/tips/${encodeURIComponent(tipId)}/curate`,
+    {
+      method: 'POST',
+      body: { isCurated },
+    }
+  );
 }

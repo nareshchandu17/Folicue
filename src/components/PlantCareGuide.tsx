@@ -221,8 +221,7 @@ export const PlantCareGuide: React.FC<PlantCareGuideProps> = ({
       await submitTip({
         tip: newTip.tip.trim(),
         title: newTip.title.trim() || 'Plant Care Tip',
-        plantCategory: newTip.category,
-        userName: user.displayName || user.email?.split('@')[0] || 'Botanist'
+        plantCategory: newTip.category
       });
       setNewTip({ title: '', tip: '', category: 'General' });
       setTipSubmitSuccess(true);

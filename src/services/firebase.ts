@@ -9,9 +9,10 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   updateProfile,
+  connectAuthEmulator,
   User
 } from 'firebase/auth';
-import { getFirestore, collection, addDoc, serverTimestamp, getDocs, query, where, deleteDoc, doc, Timestamp, orderBy, setDoc, getDoc, updateDoc, increment, writeBatch } from 'firebase/firestore';
+import { getFirestore, collection, addDoc, serverTimestamp, getDocs, query, where, deleteDoc, doc, Timestamp, orderBy, setDoc, getDoc, updateDoc, increment, writeBatch, connectFirestoreEmulator } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import rawFirebaseConfig from '../../firebase-applet-config.json';
     
@@ -32,6 +33,18 @@ export const db = firestoreDbId
   : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+if ((import.meta as any).env?.VITE_USE_FIREBASE_EMULATORS === 'true') {
+  const authHost = (import.meta as any).env?.VITE_FIREBASE_AUTH_EMULATOR_HOST || 'http://127.0.0.1:9099';
+  const firestoreHost = (import.meta as any).env?.VITE_FIRESTORE_EMULATOR_HOST || '127.0.0.1';
+  const firestorePort = Number((import.meta as any).env?.VITE_FIRESTORE_EMULATOR_PORT) || 8080;
+  try {
+    connectAuthEmulator(auth, authHost, { disableWarnings: true });
+    connectFirestoreEmulator(db, firestoreHost, firestorePort);
+  } catch {
+    // Ignore if already connected during HMR
+  }
+}
 
 export interface FeedbackEntry {
   id?: string;
@@ -948,6 +961,7 @@ export interface CommunityTip {
   isCurated?: boolean;
   upvotes?: number;
   downvotes?: number;
+  userVote?: 'up' | 'down' | null;
   createdAt: any;
 }
 
@@ -966,7 +980,30 @@ export async function getCommunityTips(category?: string): Promise<CommunityTip[
       q = query(tipsRef, orderBy('createdAt', 'desc'));
     }
     const snapshot = await getDocs(q);
-    return snapshot.docs.map(d => ({ id: d.id, ...d.data() as any } as CommunityTip));
+    const tips = snapshot.docs.map(d => ({ id: d.id, ...d.data() as any } as CommunityTip));
+
+    if (auth.currentUser) {
+      try {
+        const votesSnap = await getDocs(
+          query(collection(db, 'tipVotes'), where('userId', '==', auth.currentUser.uid))
+        );
+        const voteMap = new Map<string, 'up' | 'down'>();
+        votesSnap.forEach((v) => {
+          const data = v.data();
+          if (data.tipId && (data.vote === 'up' || data.vote === 'down')) {
+            voteMap.set(data.tipId, data.vote);
+          }
+        });
+        return tips.map((t) => ({
+          ...t,
+          userVote: t.id ? voteMap.get(t.id) ?? null : null,
+        }));
+      } catch {
+        // Non-fatal if tipVotes query fails
+      }
+    }
+
+    return tips;
   } catch (err: any) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('client is offline') || err?.code === 'unavailable') {
@@ -977,38 +1014,47 @@ export async function getCommunityTips(category?: string): Promise<CommunityTip[
   }
 }
 
-export async function addCommunityTip(tip: Partial<CommunityTip>) {
+export async function addCommunityTip(tip: Partial<CommunityTip>): Promise<{ id: string }> {
   if (!auth.currentUser) throw new Error("Must be logged in to share tips");
-  const path = 'communityTips';
-  try {
-    const tipsRef = collection(db, path);
-    await addDoc(tipsRef, {
-      userId: auth.currentUser.uid,
-      userName: auth.currentUser.displayName || 'Anonymous Gardener',
-      plantCategory: tip.plantCategory || 'General',
+  const token = await auth.currentUser.getIdToken();
+  const res = await fetch('/api/community/tips', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify({
       title: tip.title || 'Gardening Wisdom',
-      tip: tip.tip,
-      isCurated: false,
-      upvotes: 0,
-      downvotes: 0,
-      createdAt: serverTimestamp()
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
+      tip: tip.tip || '',
+      plantCategory: tip.plantCategory || 'General',
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || 'Failed to submit community tip.');
   }
+  return data;
 }
 
-export async function voteOnTip(tipId: string, type: 'up' | 'down') {
+export async function voteOnTip(
+  tipId: string,
+  type: 'up' | 'down'
+): Promise<{ tipId: string; userVote: 'up' | 'down' | null; upvotes: number; downvotes: number }> {
   if (!auth.currentUser) throw new Error("Must be logged in to vote");
-  const path = `communityTips/${tipId}`;
-  try {
-    const tipRef = doc(db, 'communityTips', tipId);
-    await updateDoc(tipRef, {
-      [type === 'up' ? 'upvotes' : 'downvotes']: increment(1)
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
+  const token = await auth.currentUser.getIdToken();
+  const res = await fetch(`/api/community/tips/${encodeURIComponent(tipId)}/vote`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify({ type }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || 'Failed to record vote.');
   }
+  return data;
 }
 
 // Firebase Cloud Messaging Functions

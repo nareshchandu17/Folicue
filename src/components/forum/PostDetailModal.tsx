@@ -30,7 +30,7 @@ import {
   deleteForumComment 
 } from '../../services/forum';
 import { useAuth } from '../../hooks/useAuth';
-import { checkContentSafety, isModerator } from '../../utils/moderation';
+import { checkContentSafety, isPrivilegedRole } from '../../utils/moderation';
 import { compressImage } from '../../utils/imageCompressor';
 
 interface PostDetailModalProps {
@@ -60,7 +60,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   onOpenReportModal,
   onOpenAuthModal
 }) => {
-  const { user } = useAuth();
+  const { user, isModerator: isMod } = useAuth();
   const [comments, setComments] = useState<ForumComment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [commentPhoto, setCommentPhoto] = useState<string | null>(null);
@@ -75,7 +75,6 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const commentsEndRef = useRef<HTMLDivElement>(null);
 
   const isAuthor = user?.uid && post?.userId === user.uid;
-  const isMod = isModerator(user?.email);
 
   // Subscribe to real-time comments
   useEffect(() => {
@@ -195,7 +194,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                   alt={post.userName}
                   className="w-10 h-10 rounded-full object-cover border border-[var(--primary)]/25"
                 />
-                {isModerator(post.userEmail) && (
+                {isPrivilegedRole(post.authorRole) && (
                   <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-[var(--text-primary)] flex items-center justify-center text-[9px] font-black" title="Botanical Moderator">
                     ✓
                   </div>
@@ -205,7 +204,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h4 className="text-sm font-bold text-[var(--text-primary)]">{post.userName}</h4>
-                  {isModerator(post.userEmail) && (
+                  {isPrivilegedRole(post.authorRole) && (
                     <span className="px-2 py-0.5 rounded-full bg-[var(--warning-bg)] text-amber-700 font-mono text-[9px] uppercase font-bold border border-amber-300/80">
                       Mod
                     </span>
@@ -254,18 +253,6 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                         >
                           <Pin className="w-3.5 h-3.5 text-amber-700" />
                           {post.isPinned ? 'Unpin Discussion' : 'Pin to Top'}
-                        </button>
-                      )}
-                      {(isAuthor || isMod) && (
-                        <button
-                          onClick={() => {
-                            onToggleSolve?.(post.id!, !!post.isSolved);
-                            setShowModMenu(false);
-                          }}
-                          className="w-full px-3 py-2 text-left hover:bg-[var(--primary-soft)]/60 text-[var(--text-primary)] flex items-center gap-2"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary)]" />
-                          {post.isSolved ? 'Mark as Open' : 'Mark as Solved'}
                         </button>
                       )}
                       {isMod && (
@@ -439,7 +426,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
                             <div>
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-bold text-[var(--text-primary)]">{comment.userName}</span>
-                                {isModerator(comment.userEmail) && (
+                                {isPrivilegedRole(comment.authorRole) && (
                                   <span className="px-1.5 py-0.2 rounded bg-[var(--warning-bg)] text-amber-700 font-mono text-[8px] uppercase font-bold border border-amber-300/80">
                                     Mod
                                   </span>

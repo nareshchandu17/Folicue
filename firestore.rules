@@ -10,13 +10,37 @@ service cloud.firestore {
     }
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == 'nareshchandu27@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        ('email' in request.auth.token && request.auth.token.email == 'nareshchandu27@gmail.com') ||
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/userRoles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+    function isModerator() {
+      return isSignedIn() && (
+        isAdmin() ||
+        ('role' in request.auth.token && request.auth.token.role == 'moderator') ||
+        ('moderator' in request.auth.token && request.auth.token.moderator == true) ||
+        (exists(/databases/$(database)/documents/userRoles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role in ['moderator', 'admin'])
       );
     }
     function incoming() { return request.resource.data; }
     function existing() { return resource == null ? null : resource.data; }
     function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // Server-administered role documents (read-only for own UID)
+    match /userRoles/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
     
     function isValidFeedback(data) {
       return data.keys().hasAll(['userId', 'analysisType', 'isPositive', 'createdAt'])
@@ -159,33 +183,40 @@ service cloud.firestore {
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
-    function isValidCommunityTip(data) {
+    function isValidCommunityTipCreate(data) {
       return data.keys().hasAll(['userId', 'tip', 'createdAt'])
-        && (data.keys().size() >= 3 && data.keys().size() <= 9)
+        && data.keys().hasOnly(['userId', 'userName', 'plantCategory', 'title', 'tip', 'isCurated', 'upvotes', 'downvotes', 'createdAt'])
         && data.userId == request.auth.uid
-        && data.tip is string && data.tip.size() > 0 && data.tip.size() <= 1000
+        && data.tip is string && data.tip.size() >= 10 && data.tip.size() <= 1000
         && data.createdAt == request.time
-        && (!('userName' in data) || (data.userName == null || data.userName is string))
-        && (!('plantCategory' in data) || (data.plantCategory == null || data.plantCategory is string))
-        && (!('title' in data) || (data.title == null || data.title is string))
-        && (!('isCurated' in data) || data.isCurated is bool)
-        && (!('upvotes' in data) || data.upvotes is int)
-        && (!('downvotes' in data) || data.downvotes is int);
+        && (!('userName' in data) || (data.userName == null || (data.userName is string && data.userName.size() <= 100)))
+        && (!('plantCategory' in data) || (data.plantCategory == null || (data.plantCategory is string && data.plantCategory.size() <= 60)))
+        && (!('title' in data) || (data.title == null || (data.title is string && data.title.size() <= 120)))
+        && (!('isCurated' in data) || data.isCurated == false)
+        && (!('upvotes' in data) || data.upvotes == 0)
+        && (!('downvotes' in data) || data.downvotes == 0);
+    }
+
+    function isValidCommunityTipCurationUpdate(data) {
+      return data.diff(existing()).affectedKeys().hasOnly(['isCurated', 'curatedBy', 'curatedAt'])
+        && data.userId == existing().userId
+        && data.createdAt == existing().createdAt
+        && data.isCurated is bool
+        && (!('curatedBy' in data) || (data.curatedBy == null || (data.curatedBy is string && data.curatedBy.size() <= 128)))
+        && (!('curatedAt' in data) || data.curatedAt == request.time);
     }
 
     match /communityTips/{tipId} {
-      allow create: if isSignedIn() && isValidId(tipId) && isValidCommunityTip(incoming())
-        && (!('isCurated' in incoming()) || incoming().isCurated == false)
-        && (!('upvotes' in incoming()) || incoming().upvotes == 0)
-        && (!('downvotes' in incoming()) || incoming().downvotes == 0);
       allow read: if isSignedIn();
-      allow update: if isSignedIn() 
-        && incoming().diff(existing()).affectedKeys().hasOnly(['upvotes', 'downvotes'])
-        && (
-          (incoming().upvotes == existing().upvotes + 1 && incoming().downvotes == existing().downvotes) ||
-          (incoming().downvotes == existing().downvotes + 1 && incoming().upvotes == existing().upvotes)
-        );
-      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(tipId) && isValidCommunityTipCreate(incoming());
+      allow update: if isSignedIn() && isModerator() && isValidCommunityTipCurationUpdate(incoming());
+      allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
+    }
+
+    match /tipVotes/{voteId} {
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     function isValidChatMessage(data) {
@@ -255,88 +286,140 @@ service cloud.firestore {
     // Community Forum Rules
     function isValidForumPostCreate(data) {
       return data.keys().hasAll(['userId', 'userName', 'title', 'content', 'category', 'createdAt'])
-        && (data.keys().size() >= 6 && data.keys().size() <= 16)
+        && data.keys().hasOnly(['userId', 'userName', 'userAvatar', 'authorRole', 'title', 'content', 'category', 'photoUrl', 'plantTag', 'likesCount', 'commentsCount', 'isPinned', 'isSolved', 'status', 'flagCount', 'createdAt', 'updatedAt'])
         && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 200
         && data.content is string && data.content.size() >= 10 && data.content.size() <= 5000
         && data.category in ['question', 'showcase', 'tip', 'discussion', 'identification']
-        && (!('photoUrl' in data) || (data.photoUrl == null || data.photoUrl is string))
-        && (!('plantTag' in data) || (data.plantTag == null || data.plantTag is string))
-        && (!('userAvatar' in data) || (data.userAvatar == null || data.userAvatar is string))
-        && (!('likesCount' in data) || data.likesCount is int)
-        && (!('commentsCount' in data) || data.commentsCount is int)
+        && (!('photoUrl' in data) || (data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 1000000)))
+        && (!('plantTag' in data) || (data.plantTag == null || (data.plantTag is string && data.plantTag.size() <= 100)))
+        && (!('userAvatar' in data) || (data.userAvatar == null || (data.userAvatar is string && data.userAvatar.size() <= 1000)))
+        && (!('likesCount' in data) || data.likesCount == 0)
+        && (!('commentsCount' in data) || data.commentsCount == 0)
+        && (!('isPinned' in data) || data.isPinned == false)
+        && (!('isSolved' in data) || data.isSolved == false)
+        && (!('status' in data) || data.status == 'active')
+        && (!('flagCount' in data) || data.flagCount == 0)
+        && (!('authorRole' in data) || data.authorRole == 'member')
+        && data.createdAt == request.time
+        && (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    function isValidForumPostUpdate(data) {
+      return data.userId == existing().userId
+        && data.createdAt == existing().createdAt
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 200
+        && data.content is string && data.content.size() >= 10 && data.content.size() <= 5000
+        && data.category in ['question', 'showcase', 'tip', 'discussion', 'identification']
+        && (!('photoUrl' in data) || (data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 1000000)))
+        && (!('plantTag' in data) || (data.plantTag == null || (data.plantTag is string && data.plantTag.size() <= 100)))
         && (!('isPinned' in data) || data.isPinned is bool)
         && (!('isSolved' in data) || data.isSolved is bool)
-        && (!('status' in data) || (data.status in ['active', 'hidden', 'flagged']))
-        && (!('flagCount' in data) || data.flagCount is int)
+        && (!('status' in data) || data.status in ['active', 'hidden', 'flagged'])
+        && (!('updatedAt' in data) || !data.diff(existing()).affectedKeys().hasAny(['updatedAt']) || data.updatedAt == request.time);
+    }
+
+    function isValidForumCommentCreate(data, postId) {
+      return data.keys().hasAll(['postId', 'userId', 'userName', 'content', 'createdAt'])
+        && data.keys().hasOnly(['postId', 'userId', 'userName', 'userAvatar', 'authorRole', 'content', 'photoUrl', 'isSolution', 'likesCount', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.postId == postId
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && (!('photoUrl' in data) || (data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 1000000)))
+        && (!('userAvatar' in data) || (data.userAvatar == null || (data.userAvatar is string && data.userAvatar.size() <= 1000)))
+        && (!('isSolution' in data) || data.isSolution == false)
+        && (!('likesCount' in data) || data.likesCount == 0)
+        && (!('status' in data) || data.status == 'active')
+        && (!('authorRole' in data) || data.authorRole == 'member')
+        && data.createdAt == request.time
+        && (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    function isValidForumCommentUpdate(data) {
+      return data.userId == existing().userId
+        && data.postId == existing().postId
+        && data.createdAt == existing().createdAt
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && (!('photoUrl' in data) || (data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 1000000)))
+        && (!('isSolution' in data) || data.isSolution is bool)
+        && (!('status' in data) || data.status in ['active', 'hidden'])
+        && (!('updatedAt' in data) || !data.diff(existing()).affectedKeys().hasAny(['updatedAt']) || data.updatedAt == request.time);
+    }
+
+    function isValidForumReportCreate(data) {
+      return data.keys().hasAll(['userId', 'targetType', 'targetId', 'postId', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'targetType', 'targetId', 'postId', 'targetTitle', 'targetContentSnippet', 'reason', 'details', 'status', 'createdAt'])
+        && data.userId == request.auth.uid
+        && data.targetType in ['post', 'comment']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128
+        && data.reason in ['spam', 'harassment', 'misleading', 'inappropriate', 'other']
+        && data.status == 'pending'
+        && (!('targetTitle' in data) || (data.targetTitle == null || (data.targetTitle is string && data.targetTitle.size() <= 200)))
+        && (!('targetContentSnippet' in data) || (data.targetContentSnippet == null || (data.targetContentSnippet is string && data.targetContentSnippet.size() <= 500)))
+        && (!('details' in data) || (data.details == null || (data.details is string && data.details.size() <= 1000)))
+        && data.createdAt == request.time;
+    }
+
+    function isValidForumReportUpdate(data) {
+      return data.userId == existing().userId
+        && data.createdAt == existing().createdAt
+        && data.diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'moderationAction'])
+        && data.status in ['pending', 'reviewed', 'dismissed', 'actioned']
+        && (!('reviewedBy' in data) || (data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 128)))
+        && (!('reviewedAt' in data) || data.reviewedAt == request.time)
+        && (!('moderationAction' in data) || data.moderationAction in ['none', 'hide', 'delete']);
+    }
+
+    function isValidForumLikeCreate(data, likeId) {
+      return data.keys().hasAll(['userId', 'targetId', 'targetType', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'targetId', 'targetType', 'createdAt'])
+        && likeId == request.auth.uid + '_' + data.targetId
+        && data.userId == request.auth.uid
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.targetType in ['post', 'comment']
         && data.createdAt == request.time;
     }
 
     match /forumPosts/{postId} {
-      allow read: if isSignedIn();
+      allow get, list: if isSignedIn() && (resource.data.status != 'hidden' || isModerator() || resource.data.userId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(postId) && isValidForumPostCreate(incoming());
-      allow update: if isSignedIn() && (
-        isAdmin() ||
-        (
-          existing().userId == request.auth.uid 
-          && incoming().userId == existing().userId
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasAny(['title', 'content', 'category', 'photoUrl', 'plantTag', 'isSolved', 'status', 'updatedAt'])
-        ) ||
-        (
-          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'status', 'flagCount', 'isSolved', 'isPinned', 'updatedAt'])
-        )
+      allow update: if isSignedIn() && isValidForumPostUpdate(incoming()) && (
+        (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'status', 'isSolved', 'updatedAt', 'title', 'content', 'category', 'photoUrl', 'plantTag'])) ||
+        (existing().userId == request.auth.uid && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'photoUrl', 'plantTag', 'updatedAt']) ||
+          (existing().category == 'question' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'photoUrl', 'plantTag', 'isSolved', 'updatedAt']))
+        ))
       );
-      allow delete: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+      allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
 
       match /comments/{commentId} {
-        allow read: if isSignedIn();
-        allow create: if isSignedIn() && isValidId(commentId)
-          && incoming().keys().hasAll(['postId', 'userId', 'userName', 'content', 'createdAt'])
-          && incoming().userId == request.auth.uid
-          && incoming().postId == postId
-          && incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 2000
-          && (!('photoUrl' in incoming()) || (incoming().photoUrl == null || incoming().photoUrl is string))
-          && (!('userAvatar' in incoming()) || (incoming().userAvatar == null || incoming().userAvatar is string))
-          && (!('isSolution' in incoming()) || incoming().isSolution is bool)
-          && (!('likesCount' in incoming()) || incoming().likesCount is int)
-          && (!('status' in incoming()) || (incoming().status in ['active', 'hidden']))
-          && incoming().createdAt == request.time;
-        allow update: if isSignedIn() && (
-          isAdmin() ||
-          (
-            existing().userId == request.auth.uid 
-            && incoming().userId == existing().userId
-            && incoming().diff(existing()).affectedKeys().hasAny(['content', 'photoUrl', 'isSolution', 'status'])
-          ) ||
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'isSolution', 'status'])
-          )
+        allow read: if isSignedIn() && (get(/databases/$(database)/documents/forumPosts/$(postId)).data.status != 'hidden' || isModerator() || get(/databases/$(database)/documents/forumPosts/$(postId)).data.userId == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(commentId) && exists(/databases/$(database)/documents/forumPosts/$(postId)) && isValidForumCommentCreate(incoming(), postId);
+        allow update: if isSignedIn() && isValidForumCommentUpdate(incoming()) && (
+          (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'photoUrl', 'isSolution', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'photoUrl', 'updatedAt'])) ||
+          (get(/databases/$(database)/documents/forumPosts/$(postId)).data.userId == request.auth.uid &&
+           get(/databases/$(database)/documents/forumPosts/$(postId)).data.category == 'question' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['isSolution']))
         );
-        allow delete: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+        allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
       }
     }
 
     match /forumReports/{reportId} {
-      allow create: if isSignedIn() && isValidId(reportId)
-        && incoming().keys().hasAll(['userId', 'targetType', 'targetId', 'postId', 'reason', 'status', 'createdAt'])
-        && incoming().userId == request.auth.uid
-        && incoming().targetType in ['post', 'comment']
-        && incoming().reason in ['spam', 'harassment', 'misleading', 'inappropriate', 'other']
-        && incoming().status == 'pending'
-        && (!('details' in incoming()) || (incoming().details == null || incoming().details is string))
-        && incoming().createdAt == request.time;
-      allow read: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
-      allow update, delete: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() && isValidId(reportId) && isValidForumReportCreate(incoming());
+      allow get, list: if isSignedIn() && (isModerator() || resource.data.userId == request.auth.uid);
+      allow update: if isSignedIn() && isModerator() && isValidForumReportUpdate(incoming());
+      allow delete: if isSignedIn() && isModerator();
     }
 
     match /forumLikes/{likeId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(likeId)
-        && incoming().keys().hasAll(['userId', 'targetId', 'targetType', 'createdAt'])
-        && incoming().userId == request.auth.uid
-        && incoming().targetType in ['post', 'comment']
-        && incoming().createdAt == request.time;
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(likeId) && isValidForumLikeCreate(incoming(), likeId);
+      allow update: if false;
       allow delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
 

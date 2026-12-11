@@ -24,16 +24,15 @@ import {
   serverGenerateThreadTitle,
   serverChatWithGardeningExpertStream
 } from './src/server/geminiService';
+import { authenticateUser, type AuthenticatedUser } from './src/server/authMiddleware';
+import { communityRouter } from './src/server/communityRoutes';
 
 // Extend Express Request interface for raw body and auth user
 declare global {
   namespace Express {
     interface Request {
       rawBody?: Buffer;
-      user?: {
-        uid: string;
-        email: string;
-      };
+      user?: AuthenticatedUser;
     }
   }
 }
@@ -49,61 +48,6 @@ async function startServer() {
       req.rawBody = buf;
     }
   }));
-
-  // Authentication Middleware
-  const authenticateUser = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Authentication required. Missing or malformed Bearer token.' });
-    }
-
-    const token = authHeader.split('Bearer ')[1].trim();
-    if (!token) {
-      return res.status(401).json({ error: 'Empty authentication token provided.' });
-    }
-
-    // 1. Verify with Firebase Admin if available
-    if (firebaseAdmin?.adminAuth) {
-      try {
-        const decoded = await firebaseAdmin.adminAuth.verifyIdToken(token);
-        req.user = {
-          uid: decoded.uid,
-          email: decoded.email || 'user@folicue.ai'
-        };
-        return next();
-      } catch (err: any) {
-        console.warn('Firebase ID token verification failed:', err.message);
-        return res.status(401).json({ error: 'Invalid or expired authentication session.' });
-      }
-    }
-
-    // 2. Fallback in development or tests: decode JWT payload safely
-    try {
-      const parts = token.split('.');
-      if (parts.length === 3) {
-        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
-        const uid = payload.user_id || payload.sub || payload.uid;
-        if (uid) {
-          req.user = {
-            uid: String(uid),
-            email: String(payload.email || 'user@folicue.ai')
-          };
-          return next();
-        }
-      }
-    } catch {}
-
-    // Allow mock/dev token format: `dev_<uid>`
-    if (token.startsWith('dev_') || token.length >= 8) {
-      req.user = {
-        uid: token.slice(0, 36),
-        email: 'botanist@folicue.ai'
-      };
-      return next();
-    }
-
-    return res.status(401).json({ error: 'Invalid authentication credentials.' });
-  };
 
   // Dynamic Firebase Service Worker to protect the API key from leaking in static files
   app.get('/firebase-messaging-sw.js', (req, res) => {
@@ -161,6 +105,11 @@ messaging.onBackgroundMessage((payload) => {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
+
+  // ==========================================
+  // Community Security & Mutation API
+  // ==========================================
+  app.use('/api/community', communityRouter);
 
   // ==========================================
   // Server-Side Gemini Intelligence Endpoints

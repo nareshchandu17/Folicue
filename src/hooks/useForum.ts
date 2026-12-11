@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   ForumPost, 
   ForumCategory, 
-  ForumComment, 
   ForumReport,
   ReportReason
 } from '../types/forum';
@@ -13,19 +12,17 @@ import {
   getUserLikedPostIds,
   deleteForumPost,
   togglePinPost,
-  toggleSolvePost,
   hideForumPost,
   submitForumReport,
   getPendingReports,
   updateReportStatus
 } from '../services/forum';
 import { useAuth } from './useAuth';
-import { isModerator, checkContentSafety } from '../utils/moderation';
 
 export type ForumSortOption = 'trending' | 'newest' | 'unanswered' | 'solved' | 'my-posts';
 
 export function useForum() {
-  const { user } = useAuth();
+  const { user, isModerator: isUserMod, userRole } = useAuth();
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [activeCategory, setActiveCategory] = useState<ForumCategory>('all');
   const [sortBy, setSortBy] = useState<ForumSortOption>('trending');
@@ -39,8 +36,6 @@ export function useForum() {
   const [pendingReports, setPendingReports] = useState<ForumReport[]>([]);
   const [isLoadingReports, setIsLoadingReports] = useState(false);
 
-  const isUserMod = useMemo(() => isModerator(user?.email), [user?.email]);
-
   // Load user likes
   const refreshUserLikes = useCallback(async () => {
     if (!user) {
@@ -53,7 +48,10 @@ export function useForum() {
 
   // Load pending moderation reports for mods
   const loadReports = useCallback(async () => {
-    if (!isUserMod) return;
+    if (!isUserMod) {
+      setPendingReports([]);
+      return;
+    }
     setIsLoadingReports(true);
     try {
       const reports = await getPendingReports();
@@ -69,6 +67,8 @@ export function useForum() {
     refreshUserLikes();
     if (isUserMod) {
       loadReports();
+    } else {
+      setPendingReports([]);
     }
   }, [user, refreshUserLikes, isUserMod, loadReports]);
 
@@ -78,10 +78,10 @@ export function useForum() {
     const unsubscribe = subscribeToForumPosts((livePosts) => {
       setPosts(livePosts);
       setIsLoading(false);
-    }, activeCategory);
+    }, activeCategory, isUserMod);
 
     return () => unsubscribe();
-  }, [activeCategory]);
+  }, [activeCategory, isUserMod]);
 
   // Add new post
   const handleCreatePost = async (data: {
@@ -95,13 +95,12 @@ export function useForum() {
     setActionError(null);
     try {
       const postId = await createForumPost(data);
-      // Optimistic addition
       const optimisticPost: ForumPost = {
         id: postId,
         userId: user?.uid || 'guest',
         userName: user?.displayName || user?.email?.split('@')[0] || 'Botanist',
-        userEmail: user?.email || undefined,
         userAvatar: user?.photoURL || undefined,
+        authorRole: userRole,
         title: data.title,
         content: data.content,
         category: data.category,
@@ -126,14 +125,15 @@ export function useForum() {
     }
   };
 
-  // Upvote/Like toggle
+  // Transaction-safe Upvote/Like toggle
   const handleToggleLike = async (postId: string) => {
     if (!user) {
       setActionError('Please sign in to upvote botanical discussions.');
       return;
     }
+    setActionError(null);
     const hasLiked = likedPostIds.has(postId);
-    
+
     // Optimistic state
     setLikedPostIds(prev => {
       const next = new Set(prev);
@@ -153,48 +153,55 @@ export function useForum() {
     }));
 
     try {
-      await toggleLikePost(postId, hasLiked);
-    } catch (err) {
-      // Revert optimistic on error
-      refreshUserLikes();
+      const result = await toggleLikePost(postId, hasLiked);
+      setLikedPostIds(prev => {
+        const next = new Set(prev);
+        if (result.liked) next.add(postId);
+        else next.delete(postId);
+        return next;
+      });
+      setPosts(prev => prev.map(p => (p.id === postId ? { ...p, likesCount: result.likesCount } : p)));
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to update like.');
+      await refreshUserLikes();
     }
   };
 
-  // Moderator / Author actions
+  // Moderator / Author actions (strictly server-enforced)
   const handleDeletePost = async (postId: string) => {
+    setActionError(null);
     try {
       await deleteForumPost(postId);
       setPosts(prev => prev.filter(p => p.id !== postId));
     } catch (err: any) {
-      // Allow local removal for demo posts if not stored
-      setPosts(prev => prev.filter(p => p.id !== postId));
+      setActionError(err.message || 'Failed to delete post.');
+      throw err;
     }
   };
 
   const handleTogglePin = async (postId: string, currentPinned: boolean) => {
+    setActionError(null);
     try {
-      await togglePinPost(postId, currentPinned);
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, isPinned: !currentPinned } : p));
-    } catch (err) {
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, isPinned: !currentPinned } : p));
+      const res = await togglePinPost(postId, currentPinned);
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, isPinned: res.isPinned } : p));
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to update pin status.');
+      throw err;
     }
   };
 
-  const handleToggleSolve = async (postId: string, currentSolved: boolean) => {
-    try {
-      await toggleSolvePost(postId, currentSolved);
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, isSolved: !currentSolved } : p));
-    } catch (err) {
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, isSolved: !currentSolved } : p));
-    }
+  const handleToggleSolve = async (_postId: string, _currentSolved: boolean) => {
+    setActionError('Mark a specific response as the Accepted Solution inside the discussion.');
   };
 
   const handleHidePost = async (postId: string, status: 'active' | 'hidden') => {
+    setActionError(null);
     try {
-      await hideForumPost(postId, status);
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, status } : p));
-    } catch (err) {
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, status } : p));
+      const res = await hideForumPost(postId, status);
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, status: res.status } : p));
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to update post visibility.');
+      throw err;
     }
   };
 
@@ -210,20 +217,22 @@ export function useForum() {
     await submitForumReport(data);
   };
 
-  const handleActionReport = async (reportId: string, action: 'reviewed' | 'dismissed' | 'actioned') => {
-    await updateReportStatus(reportId, action);
+  const handleActionReport = async (
+    reportId: string,
+    action: 'reviewed' | 'dismissed' | 'actioned',
+    moderationAction: 'none' | 'hide' | 'delete' = 'none'
+  ) => {
+    await updateReportStatus(reportId, action, moderationAction);
     setPendingReports(prev => prev.filter(r => r.id !== reportId));
   };
 
   // Filtered & Sorted list
   const filteredPosts = useMemo(() => {
-    let result = posts.filter(post => {
-      // Hide hidden posts for regular users unless moderator or author
+    const result = posts.filter(post => {
       if (post.status === 'hidden' && !isUserMod && post.userId !== user?.uid) {
         return false;
       }
 
-      // Search query match
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesTitle = post.title?.toLowerCase().includes(q);
@@ -235,17 +244,14 @@ export function useForum() {
         }
       }
 
-      // My Posts filter
       if (sortBy === 'my-posts') {
         return post.userId === user?.uid;
       }
 
-      // Unanswered filter
       if (sortBy === 'unanswered') {
         return post.category === 'question' && (!post.commentsCount || post.commentsCount === 0);
       }
 
-      // Solved filter
       if (sortBy === 'solved') {
         return post.isSolved === true;
       }
@@ -253,20 +259,16 @@ export function useForum() {
       return true;
     });
 
-    // Sorting
     return result.sort((a, b) => {
-      // Pinned posts always stay at the top
       if (a.isPinned && !b.isPinned) return -1;
       if (!a.isPinned && b.isPinned) return 1;
 
       if (sortBy === 'trending') {
-        // Score = likes * 2 + comments * 3
         const scoreA = (a.likesCount || 0) * 2 + (a.commentsCount || 0) * 3;
         const scoreB = (b.likesCount || 0) * 2 + (b.commentsCount || 0) * 3;
         return scoreB - scoreA;
       }
 
-      // Newest default
       const timeA = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : (a.createdAt instanceof Date ? a.createdAt.getTime() : 0);
       const timeB = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : (b.createdAt instanceof Date ? b.createdAt.getTime() : 0);
       return timeB - timeA;

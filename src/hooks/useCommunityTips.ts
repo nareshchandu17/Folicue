@@ -45,21 +45,21 @@ export function useCommunityTips(activeCategory: string) {
       return;
     }
     try {
-      await voteOnTip(tipId, type);
-      // Optimistic update
+      const result = await voteOnTip(tipId, type);
       setTips(prev => prev.map(t => {
         if (t.id === tipId) {
-          const field = type === 'up' ? 'upvotes' : 'downvotes';
           return {
             ...t,
-            [field]: (t[field] || 0) + 1
+            upvotes: result.upvotes,
+            downvotes: result.downvotes,
+            userVote: result.userVote,
           };
         }
         return t;
       }));
-    } catch (err) {
+    } catch (err: any) {
       const parsed = parseFirestoreError(err);
-      setVoteError(parsed.userMessage);
+      setVoteError(err?.message || parsed.userMessage);
       console.error("Failed to vote:", err);
     }
   };

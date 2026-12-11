@@ -6,19 +6,61 @@ import {
   reloadCurrentUser, 
   signOut as firebaseSignOut 
 } from '../services/firebase';
+import type { CommunityRole } from '../types/forum';
+
+function parseRoleFromClaims(claims: Record<string, unknown> | undefined): CommunityRole {
+  if (!claims) return 'member';
+  if (claims.role === 'admin' || claims.admin === true) return 'admin';
+  if (claims.role === 'moderator' || claims.moderator === true) return 'moderator';
+  return 'member';
+}
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [isCheckingVerification, setIsCheckingVerification] = useState(false);
+  const [userRole, setUserRole] = useState<CommunityRole>('member');
+
+  const resolveUserRole = useCallback(async (currentUser: User | null) => {
+    if (!currentUser) {
+      setUserRole('member');
+      return;
+    }
+
+    let role: CommunityRole = 'member';
+    try {
+      const tokenResult = await currentUser.getIdTokenResult();
+      role = parseRoleFromClaims(tokenResult.claims as Record<string, unknown>);
+    } catch {
+      // Fallback to backend authoritative role endpoint
+    }
+
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await fetch('/api/community/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.role === 'admin' || data?.role === 'moderator' || data?.role === 'member') {
+          role = data.role;
+        }
+      }
+    } catch {
+      // Non-fatal if backend is unreachable during offline mode
+    }
+
+    setUserRole(role);
+  }, []);
 
   const syncUserState = useCallback((currentUser: User | null) => {
     setUser(currentUser);
     // Google accounts or verified emails have emailVerified = true
     setIsEmailVerified(currentUser ? !!currentUser.emailVerified : false);
     setLoading(false);
-  }, []);
+    void resolveUserRole(currentUser);
+  }, [resolveUserRole]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -34,6 +76,7 @@ export function useAuth() {
     setIsCheckingVerification(true);
     try {
       await reloadCurrentUser();
+      await auth.currentUser.getIdToken(true);
       const refreshedUser = auth.currentUser;
       syncUserState(refreshedUser);
       return !!refreshedUser?.emailVerified;
@@ -70,6 +113,7 @@ export function useAuth() {
     await firebaseSignOut();
     setUser(null);
     setIsEmailVerified(false);
+    setUserRole('member');
   }, []);
 
   return { 
@@ -77,6 +121,9 @@ export function useAuth() {
     loading, 
     isEmailVerified, 
     isCheckingVerification,
+    userRole,
+    isModerator: userRole === 'moderator' || userRole === 'admin',
+    isAdmin: userRole === 'admin',
     reloadUser, 
     resendVerification, 
     signOut 

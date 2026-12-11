@@ -1,3 +1,5 @@
+export type CommunityRole = 'member' | 'moderator' | 'admin';
+
 export type ForumCategory = 
   | 'all' 
   | 'question' 
@@ -12,6 +14,7 @@ export interface ForumPost {
   userName: string;
   userEmail?: string;
   userAvatar?: string;
+  authorRole?: CommunityRole;
   title: string;
   content: string;
   category: 'question' | 'showcase' | 'tip' | 'discussion' | 'identification';
@@ -35,6 +38,7 @@ export interface ForumComment {
   userName: string;
   userAvatar?: string;
   userEmail?: string;
+  authorRole?: CommunityRole;
   content: string;
   photoUrl?: string | null;
   isSolution?: boolean;
@@ -63,5 +67,7 @@ export interface ForumReport {
   reason: ReportReason;
   details?: string;
   status: 'pending' | 'reviewed' | 'dismissed' | 'actioned';
+  reviewedBy?: string;
+  reviewedAt?: any;
   createdAt: any;
 }
