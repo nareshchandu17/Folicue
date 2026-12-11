@@ -1,13 +1,13 @@
-# Floravia Botanical Design System
+# Folicue Botanical Design System
 
 > **Authoritative Design System Documentation & Reverse-Engineered Visual Language**  
-> *Extracted from the live Floravia codebase (`/src/index.css`, `App.tsx`, `Sidebar.tsx`, `TopHeader.tsx`, `DashboardView.tsx`, `AuthModal.tsx`, `FertilizerCalculator.tsx`, `CareCalendar.tsx`, and associated components).*
+> *Extracted from the live Folicue codebase (`/src/index.css`, `App.tsx`, `Sidebar.tsx`, `TopHeader.tsx`, `DashboardView.tsx`, `AuthModal.tsx`, `FertilizerCalculator.tsx`, `CareCalendar.tsx`, and associated components).*
 
 ---
 
 ## 1. Design System Overview
 
-Floravia is an AI-powered botanical intelligence and garden care platform built with **React 19**, **Tailwind CSS v4** (`@tailwindcss/vite`), and **motion** (`motion/react`).
+Folicue is an AI-powered botanical intelligence and garden care platform built with **React 19**, **Tailwind CSS v4** (`@tailwindcss/vite`), and **motion** (`motion/react`).
 
 The application features a **deep botanical dark aesthetic** (codenamed *Deep Botanical Void* / *Emerald Cyber-Flora*). It uses ultra-dark green-tinted backgrounds (`#050b08`, `#08120d`, `#0b1812`), luminescent emerald and cyan accents (`#10b981`, `#22c55e`, `#06b6d4`), translucent frosted glass cards (`backdrop-blur-md` to `backdrop-blur-2xl`), glowing radial drop shadows (`shadow-glow-green`, `shadow-glow-teal`), and a dual serif-sans typography hierarchy pairing **Instrument Serif** for expressive editorial headers with **Plus Jakarta Sans** for dense, legible data grids and UI controls.
 
@@ -301,7 +301,7 @@ Powered by **motion** (`motion/react`):
 
 ## 9. Consistency Rules
 
-When contributing new components to Floravia, adhere strictly to these rules:
+When contributing new components to Folicue, adhere strictly to these rules:
 
 1. **Always use Dark Botanical Backgrounds**: Containers must use `#08140e`, `#0b1812`, or `#0d1a14` rather than generic gray (`#1f2937`).
 2. **Card Borders Must Use Emerald/Green Opacities**: Use `border border-emerald-900/30` or `border border-emerald-500/20`.
@@ -338,7 +338,7 @@ When contributing new components to Floravia, adhere strictly to these rules:
 ## 12. Design Tokens Quick Reference
 
 ```typescript
-export const FLORAVIA_TOKENS = {
+export const FOLICUE_TOKENS = {
   colors: {
     canvas: '#050b08',
     surface: '#08140e',

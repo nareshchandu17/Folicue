@@ -1,4 +1,4 @@
-# Floravia — The AI-Powered Plant Intelligence Platform
+# Folicue — The AI-Powered Plant Intelligence Platform
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
@@ -9,7 +9,7 @@
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.1_Pro_%26_Flash-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License](https://img.shields.io/badge/License-MIT-blue.style=flat-square)](LICENSE)
 
-Floravia is a full-stack, enterprise-grade botanical intelligence platform designed to bridge plant science with artificial intelligence. By integrating multimodal Google Gemini models (`gemini-3-flash-preview`, `gemini-3.1-pro-preview`, and `gemini-3.1-flash-tts-preview`) with real-time weather analytics and longitudinal health tracking, Floravia provides instant species identification, pathological leaf diagnosis, conversational AI guidance ("Sage"), localized watering orchestration, and cross-device synchronization via Cloud Firestore.
+Folicue is a full-stack, enterprise-grade botanical intelligence platform designed to bridge plant science with artificial intelligence. By integrating multimodal Google Gemini models (`gemini-3-flash-preview`, `gemini-3.1-pro-preview`, and `gemini-3.1-flash-tts-preview`) with real-time weather analytics and longitudinal health tracking, Folicue provides instant species identification, pathological leaf diagnosis, conversational AI guidance ("Sage"), localized watering orchestration, and cross-device synchronization via Cloud Firestore.
 
 ---
 
@@ -47,7 +47,7 @@ Houseplant mortality is often driven by improper watering schedules, unrecognize
 * **Plant Collectors**: Who need longitudinal health monitoring, historical care logs, and automated Web Push notification reminders.
 
 ### Why It Exists
-Floravia combines vision AI with real-time environmental context and persistent state management to transform reactive plant care into a proactive, data-driven discipline.
+Folicue combines vision AI with real-time environmental context and persistent state management to transform reactive plant care into a proactive, data-driven discipline.
 
 ---
 
@@ -87,7 +87,7 @@ Floravia combines vision AI with real-time environmental context and persistent 
 
 ```mermaid
 flowchart TD
-    A[User Enters Floravia] --> B{Authenticated?}
+    A[User Enters Folicue] --> B{Authenticated?}
     B -- No --> C[Google Auth / Email Login]
     B -- Yes --> D[Onboarding Wizard / Main App]
     C --> D
@@ -120,7 +120,7 @@ flowchart TD
 
 ## 🏗️ Architecture & Data Flow
 
-Floravia uses a full-stack architecture with a React 19 single-page application frontend served through Vite development middleware or an Express Node.js production server.
+Folicue uses a full-stack architecture with a React 19 single-page application frontend served through Vite development middleware or an Express Node.js production server.
 
 ### System Architecture Diagram
 
@@ -237,7 +237,7 @@ Floravia uses a full-stack architecture with a React 19 single-page application 
 
 ## 🗄️ Database Design (Cloud Firestore)
 
-Floravia uses Cloud Firestore for data persistence. All document permissions are restricted using strictly validated Firestore Security Rules (`firestore.rules`).
+Folicue uses Cloud Firestore for data persistence. All document permissions are restricted using strictly validated Firestore Security Rules (`firestore.rules`).
 
 ### Collections & Schemas
 
@@ -358,7 +358,7 @@ interface CommunityTip {
 
 ## 🤖 AI System Architecture
 
-Floravia leverages Google's flagship Gemini models via the official `@google/genai` TypeScript SDK.
+Folicue leverages Google's flagship Gemini models via the official `@google/genai` TypeScript SDK.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -400,8 +400,8 @@ Floravia leverages Google's flagship Gemini models via the official `@google/gen
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-username/floravia.git
-   cd floravia
+   git clone https://github.com/your-username/folicue.git
+   cd folicue
    ```
 
 2. **Install dependencies**:
@@ -429,7 +429,7 @@ Floravia leverages Google's flagship Gemini models via the official `@google/gen
 
 ## 🚀 Deployment & Production Build
 
-Floravia is designed to run in containerized environments (such as Google Cloud Run or Docker).
+Folicue is designed to run in containerized environments (such as Google Cloud Run or Docker).
 
 ### Production Build Script
 ```bash

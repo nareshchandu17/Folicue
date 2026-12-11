@@ -18,7 +18,7 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message (static fallback) ', payload);
-  const notificationTitle = (payload.notification && payload.notification.title) || 'Floravia Alert';
+  const notificationTitle = (payload.notification && payload.notification.title) || 'Folicue Alert';
   const notificationOptions = {
     body: (payload.notification && payload.notification.body) || 'New botanical intelligence update.',
     icon: '/logo.png'

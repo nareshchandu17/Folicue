@@ -99,7 +99,7 @@ export const Shop: React.FC = () => {
             Curated Botanical Store
           </div>
           <h2 className="text-2xl md:text-4xl font-bold text-[var(--text-primary)] font-sans">
-            Floravia Botanical Apothecary
+            Folicue Botanical Apothecary
           </h2>
           <p className="text-xs md:text-sm text-[#5A6D57]">
             Professional organic fertilizers, calibrated moisture meters, and precision tools.

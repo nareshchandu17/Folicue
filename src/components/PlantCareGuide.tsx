@@ -288,7 +288,7 @@ export const PlantCareGuide: React.FC<PlantCareGuideProps> = ({
       <header className="text-center space-y-4 pt-2">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/25 text-emerald-300 text-xs font-bold tracking-wide">
           <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Floravia Plant Care Guide</span>
+          <span>Folicue Plant Care Guide</span>
         </div>
 
         <h1 className="text-3xl md:text-5xl font-display font-bold text-white tracking-tight">
@@ -1023,7 +1023,7 @@ export const PlantCareGuide: React.FC<PlantCareGuideProps> = ({
                         <span>Build My Care Routine</span>
                       </h2>
                       <p className="text-xs md:text-sm text-slate-300">
-                        Turn plant knowledge into simple, repeatable habits in Floravia.
+                        Turn plant knowledge into simple, repeatable habits in Folicue.
                       </p>
                     </div>
                   </div>
@@ -1170,7 +1170,7 @@ export const PlantCareGuide: React.FC<PlantCareGuideProps> = ({
                     {tip.isCurated && (
                       <div className="flex items-center gap-1 text-[9px] font-black text-amber-400 uppercase tracking-widest bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                         <Star className="w-2.5 h-2.5 fill-amber-400" />
-                        <span>Floravia Verified</span>
+                        <span>Folicue Verified</span>
                       </div>
                     )}
                   </div>
@@ -1495,7 +1495,7 @@ export const PlantCareGuide: React.FC<PlantCareGuideProps> = ({
                 <div className="p-6 text-center space-y-3 bg-[#071610] rounded-2xl border border-emerald-500/30">
                   <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
                   <p className="font-bold text-white text-sm">Thank You for Contributing!</p>
-                  <p className="text-xs text-slate-300">Your tip is now visible to the Floravia gardening community.</p>
+                  <p className="text-xs text-slate-300">Your tip is now visible to the Folicue gardening community.</p>
                 </div>
               ) : (
                 <form onSubmit={handleSubmitTip} className="space-y-4">

@@ -17,7 +17,7 @@ import {
 // Canonical pricing reference - immutable single source of truth
 export const CANONICAL_PRO_PLAN = {
   id: 'pro' as const,
-  name: 'Floravia Pro Plan',
+  name: 'Folicue Pro Plan',
   tagline: 'Unlimited neural diagnostics, turgor telemetry, and microclimate sync',
   priceINRMonthly: 649,
   priceINRAnnual: 419,  // billed annually ₹5,028 (419 * 12)

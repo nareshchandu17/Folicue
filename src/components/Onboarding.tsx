@@ -14,7 +14,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
   const steps = [
     {
       id: 'welcome',
-      title: "Welcome to Floravia",
+      title: "Welcome to Folicue",
       subtitle: "Your botanical journey begins here. Discover, diagnose, and curate your green space with AI.",
       icon: <Leaf className="w-12 h-12 text-[var(--primary)]" />,
       glow: "shadow-[0_0_80px_rgba(34,197,94,0.3)] border-green-500/20"

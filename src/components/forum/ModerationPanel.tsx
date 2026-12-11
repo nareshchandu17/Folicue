@@ -131,7 +131,7 @@ export const ModerationPanel: React.FC<ModerationPanelProps> = ({
                 </div>
                 <h4 className="text-base font-semibold text-[var(--text-primary)]">All Clear! No Pending Flagged Content</h4>
                 <p className="text-xs text-[#5A6D57] max-w-sm mx-auto">
-                  The Floravia community ecosystem is flourishing with zero pending violation reports.
+                  The Folicue community ecosystem is flourishing with zero pending violation reports.
                 </p>
               </div>
             ) : (

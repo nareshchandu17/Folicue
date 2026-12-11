@@ -182,7 +182,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const handleShare = async () => {
     const shareData = {
-      title: `Floravia | ${currentPlant.name}`,
+      title: `Folicue | ${currentPlant.name}`,
       text: `Check out this botanical report for ${currentPlant.name} (${currentPlant.scientificName}) with a ${currentPlant.healthScore}% vigor score! 🌿`,
       url: window.location.href,
     };

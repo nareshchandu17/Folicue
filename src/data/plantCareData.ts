@@ -869,7 +869,7 @@ export const CARE_ROUTINE_STEPS: CareRoutineStep[] = [
     stepNumber: 2,
     title: 'Add Houseplants to My Garden',
     frequency: 'Once per plant specimen',
-    description: 'Track plant health, watering history, and growth milestones in Floravia so you never forget when you last cared for each specimen.',
+    description: 'Track plant health, watering history, and growth milestones in Folicue so you never forget when you last cared for each specimen.',
     actionText: 'View My Garden',
     actionTab: 'garden',
     icon: 'Sprout'

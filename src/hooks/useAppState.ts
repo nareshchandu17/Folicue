@@ -10,7 +10,7 @@ export function useAppState() {
   const [error, setError] = useState<string | null>(null);
   const [lastImage, setLastImage] = useState<string | null>(null);
 
-  const handleImageSelected = useCallback(async (base64: string, currentTab: string) => {
+  const handleImageSelected = useCallback(async (base64: string, currentTab: string): Promise<boolean> => {
     setIsLoading(true);
     setError(null);
     setAnalysis(null);
@@ -36,13 +36,17 @@ export function useAppState() {
       if (currentTab === 'identify') {
         const result = await analyzePlantImage(optimizedBase64);
         setAnalysis(result);
+        return true;
       } else if (currentTab === 'diagnose') {
         const result = await diagnosePlantDisease(optimizedBase64);
         setDiseaseDiagnosis(result);
+        return true;
       }
+      return false;
     } catch (err) {
       console.error('Analysis error:', err);
       setError(`Failed to ${currentTab === 'identify' ? 'identify' : 'diagnose'} plant. Please try a clearer photo.`);
+      return false;
     } finally {
       setIsLoading(false);
     }

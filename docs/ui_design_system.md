@@ -1,11 +1,11 @@
 # 🎨 ui_design_system.md — Design System & Visual Language
-> **Floravia** — Premium UI Design, Motion, and Component Standards
+> **Folicue** — Premium UI Design, Motion, and Component Standards
 
 ---
 
 ## 1. Design Philosophy
 
-Floravia's UI is built on four pillars:
+Folicue's UI is built on four pillars:
 
 1. **Organic Depth** — Layered glassmorphic surfaces that feel like dew on a leaf
 2. **Bioluminescent Energy** — Glowing gradients that pulse with life
@@ -347,7 +347,7 @@ Glassmorphic, animated progress bar fills on mount
 ┌─────────────────────────────────────────────────────────────┐
 │  Sidebar (240px, glass, fixed)   │  Main Content Area       │
 │                                  │                          │
-│  🌿 Floravia logo                │  Top bar: search +       │
+│  🌿 Folicue logo                │  Top bar: search +       │
 │  ─────────────────               │  notifications + avatar  │
 │  🏠 Dashboard                    │  ──────────────────────  │
 │  🔍 Identify Plant               │                          │

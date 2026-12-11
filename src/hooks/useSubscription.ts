@@ -20,7 +20,7 @@ export function useSubscription() {
       setSubscription({
         status: 'none',
         planId: 'free',
-        planName: 'Floravia Free',
+        planName: 'Folicue Free',
         isPro: false
       });
       setIsLoading(false);
@@ -59,7 +59,7 @@ export function useSubscription() {
             setSubscription({
               status: 'active',
               planId: 'pro',
-              planName: parsed.planName || 'Floravia Pro Plan',
+              planName: parsed.planName || 'Folicue Pro Plan',
               billingCycle: parsed.billingCycle,
               paymentId: parsed.paymentId,
               orderId: parsed.orderId,
@@ -75,7 +75,7 @@ export function useSubscription() {
       setSubscription({
         status: 'none',
         planId: 'free',
-        planName: 'Floravia Free',
+        planName: 'Folicue Free',
         isPro: false
       });
       setError(err?.message || 'Failed to load subscription status.');

@@ -112,7 +112,7 @@ export const CommunityForum: React.FC<CommunityForumProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--primary-soft)]/65 border border-[var(--primary)]/25 text-[var(--primary)] text-xs font-semibold uppercase tracking-wider">
               <Leaf className="w-3.5 h-3.5" />
-              Floravia Community Sanctuary
+              Folicue Community Sanctuary
             </div>
             <h1 className="text-2xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">
               Gardening Forum & Knowledge Exchange

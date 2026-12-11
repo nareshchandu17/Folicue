@@ -30,7 +30,7 @@ export const CommunityGuidelinesModal: React.FC<CommunityGuidelinesModalProps> =
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-xl font-bold text-[var(--text-primary)]">Floravia Botanical Sanctuary Guidelines</h3>
+                <h3 className="text-xl font-bold text-[var(--text-primary)]">Folicue Botanical Sanctuary Guidelines</h3>
                 <p className="text-xs text-[var(--primary)]">Fostering a positive, collaborative gardening community</p>
               </div>
             </div>
@@ -47,7 +47,7 @@ export const CommunityGuidelinesModal: React.FC<CommunityGuidelinesModalProps> =
             <div className="p-4 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] flex items-start gap-3">
               <Sparkles className="w-5 h-5 text-[var(--primary)] shrink-0 mt-0.5" />
               <p className="text-xs text-[#425449] leading-relaxed">
-                Welcome to Floravia Community! Whether you are nurturing your first succulent or managing an orchard, our forum is a welcoming greenhouse where gardeners inspire and help one another.
+                Welcome to Folicue Community! Whether you are nurturing your first succulent or managing an orchard, our forum is a welcoming greenhouse where gardeners inspire and help one another.
               </p>
             </div>
 

@@ -25,6 +25,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useNotifications } from './hooks/useNotifications';
 import { useAppState } from './hooks/useAppState';
 import { useAuth } from './hooks/useAuth';
+import { useScanQuota } from './hooks/useScanQuota';
 import { DashboardPlant, GrowthMeasurement } from './types/botanical';
 import { DEFAULT_PLANTS } from './data/defaultPlants';
 import { PlantSpeciesGuide } from './data/plantCareData';
@@ -234,6 +235,14 @@ export default function App() {
   } = useAppState();
 
   const { toast, setToast } = useNotifications();
+  const {
+    limit: scanLimit,
+    remaining: remainingScans,
+    canScan,
+    isPro: isProPlan,
+    nextResetDate,
+    consumeScan,
+  } = useScanQuota();
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string | null>(null);
 
@@ -251,13 +260,33 @@ export default function App() {
     openAuthModal('login');
   }, [setToast]);
 
-  const handleScanImage = useCallback((img: string, mode: 'identify' | 'diagnose') => {
+  const handleScanImage = useCallback(async (img: string, mode: 'identify' | 'diagnose') => {
     if (!user) {
       handleUnauthorizedUpload();
       return;
     }
-    handleImageSelected(img, mode);
-  }, [user, handleUnauthorizedUpload, handleImageSelected]);
+    if (!canScan) {
+      if (!isProPlan) {
+        setToast({
+          title: 'Monthly Free Scan Limit Reached',
+          body: `You have used all 5 free scans for this month. Wait until ${nextResetDate} or upgrade to Folicue Pro for 25 scans/month.`,
+          type: 'warning'
+        });
+        setIsUpgradeModalOpen(true);
+      } else {
+        setToast({
+          title: 'Monthly Pro Scan Limit Reached',
+          body: `You have used all 25 Pro scans for this month. Your quota resets on ${nextResetDate}.`,
+          type: 'warning'
+        });
+      }
+      return;
+    }
+    const succeeded = await handleImageSelected(img, mode);
+    if (succeeded) {
+      consumeScan();
+    }
+  }, [user, canScan, isProPlan, nextResetDate, setToast, handleUnauthorizedUpload, handleImageSelected, consumeScan]);
 
   useEffect(() => {
     const hasOnboarded = localStorage.getItem('floravia_onboarded');
@@ -423,7 +452,7 @@ export default function App() {
       aiAssessment: {
         mood: 'Vibrant',
         points: [
-          'Added from Floravia Plant Care Guide',
+          'Added from Folicue Plant Care Guide',
           `Light preference: ${plantGuide.quickSpecs?.light || 'Bright indirect daylight'}`,
           `Watering routine: ${plantGuide.quickSpecs?.water || 'Check topsoil before watering'}`
         ]
@@ -577,7 +606,7 @@ export default function App() {
           <span className="flex h-10 w-10 animate-pulse items-center justify-center rounded-full bg-[#E2FECE]">
             <Leaf size={20} aria-hidden="true" />
           </span>
-          <span className="font-display text-2xl">Floravia</span>
+          <span className="font-display text-2xl">Folicue</span>
         </div>
       </div>
     );
@@ -612,32 +641,19 @@ export default function App() {
 
       {/* Desktop Persistent Left Sidebar (Locked to full screen height; does not scroll with main content) */}
       <div 
-        className={`hidden md:block transition-all duration-300 ease-in-out shrink-0 h-full z-40 overflow-hidden ${
-          isSidebarOpen ? 'w-64' : 'w-0'
+        className={`hidden md:block transition-[width] duration-200 ease-in-out shrink-0 h-full z-40 ${
+          isSidebarOpen ? 'w-[256px]' : 'w-[72px]'
         }`}
       >
-        <div className="w-64 h-full">
-          <Sidebar 
-            activeTab={activeTab} 
-            setActiveTab={(tab) => setActiveTab(tab)}
-            onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
-            onOpenAuthModal={openAuthModal}
-            onToggleCollapse={toggleSidebar}
-          />
-        </div>
+        <Sidebar 
+          activeTab={activeTab} 
+          setActiveTab={(tab) => setActiveTab(tab)}
+          onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
+          onOpenAuthModal={openAuthModal}
+          onToggleCollapse={toggleSidebar}
+          isCollapsed={!isSidebarOpen}
+        />
       </div>
-
-      {/* Floating edge tab when sidebar is collapsed */}
-      {!isSidebarOpen && (
-        <button
-          onClick={toggleSidebar}
-          className="hidden md:flex fixed left-0 top-20 z-30 bg-[var(--surface)]/95 hover:bg-[var(--surface-muted)] border border-l-0 border-[var(--border)] text-[var(--primary)] p-2.5 rounded-r-2xl shadow-[var(--shadow)] transition-all group items-center gap-1.5 cursor-pointer backdrop-blur-md"
-          title="Open sidebar (Ctrl+B)"
-          aria-label="Open sidebar"
-        >
-          <PanelLeftOpen className="w-4 h-4 group-hover:scale-110 transition-transform text-[var(--primary)]" />
-        </button>
-      )}
 
       {/* Mobile Drawer Sidebar */}
       <AnimatePresence>
@@ -756,10 +772,15 @@ export default function App() {
                   isAuthenticated={!!user}
                   onUnauthorized={handleUnauthorizedUpload}
                   onNavigateToTab={(tab) => setActiveTab(tab)}
+                  remainingScans={remainingScans}
+                  scanLimit={scanLimit}
+                  isPro={isProPlan}
+                  nextResetDate={nextResetDate}
+                  onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
                 />
 
                 {error && (
-                  <div className="max-w-xl mx-auto mt-4 p-4 bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs rounded-xl text-center font-medium">
+                  <div className="max-w-xl mx-auto mt-4 p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl text-center font-medium">
                     {error}
                   </div>
                 )}
@@ -776,14 +797,14 @@ export default function App() {
                 className="max-w-4xl mx-auto p-4 space-y-6"
               >
                 <div className="text-center space-y-2 pt-4 mb-8">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-950/60 border border-amber-500/20 text-amber-400 text-xs font-bold uppercase tracking-wider">
-                    <Activity className="w-3.5 h-3.5" />
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold uppercase tracking-wider">
+                    <Activity className="w-3.5 h-3.5 text-amber-700" />
                     Pathology Diagnostics
                   </div>
-                  <h2 className="text-3xl md:text-5xl font-bold text-white tracking-tight">
+                  <h2 className="text-3xl md:text-5xl font-bold text-[#202B26] tracking-tight">
                     Plant Health & Disease Scanner
                   </h2>
-                  <p className="text-xs md:text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
+                  <p className="text-xs md:text-sm text-[#4D5E54] max-w-lg mx-auto leading-relaxed">
                     Position affected leaves, discolored tissue, or pest evidence for treatment protocols.
                   </p>
                 </div>
@@ -800,7 +821,7 @@ export default function App() {
                 />
 
                 {error && (
-                  <div className="p-4 bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs rounded-xl text-center font-medium">
+                  <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl text-center font-medium">
                     {error}
                   </div>
                 )}

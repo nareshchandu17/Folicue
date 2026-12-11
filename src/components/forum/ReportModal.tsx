@@ -112,7 +112,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               </div>
               <div>
                 <h3 className="text-lg font-bold text-[var(--text-primary)]">Report {targetType === 'post' ? 'Post' : 'Response'}</h3>
-                <p className="text-xs text-amber-400/80">Help keep Floravia positive and trustworthy</p>
+                <p className="text-xs text-amber-400/80">Help keep Folicue positive and trustworthy</p>
               </div>
             </div>
             <button

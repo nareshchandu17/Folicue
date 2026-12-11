@@ -36,9 +36,9 @@ export const FLORAVIA_PRO_PLAN: RazorpayPlan = {
   priceINRAnnual: CANONICAL_PRO_PLAN.priceINRAnnual,
   priceUSDMonthly: CANONICAL_PRO_PLAN.priceUSDMonthly,
   priceUSDAnnual: CANONICAL_PRO_PLAN.priceUSDAnnual,
-  description: 'Unlock unlimited plant scans, neural bio-signatures, and automated care sync',
+  description: 'Unlock 25 monthly plant scans, neural bio-signatures, and automated care sync',
   features: [
-    'Unlimited Neural Vision Species Identification',
+    '25 Monthly Neural Vision Species Scans',
     'Deep Cellular Diagnostics & Pathology Cures',
     'Live Turgor Pressure & Conductance Telemetry',
     'Full Foliar Progress Timeline Gallery',
@@ -205,16 +205,16 @@ export async function launchRazorpayCheckout(options: {
     key: options.order.keyId || RAZORPAY_KEY_ID,
     amount: options.order.amount,
     currency: options.order.currency,
-    name: 'Floravia Botanical AI',
-    description: `Floravia Pro Plan (${options.order.billingCycle === 'yearly' ? 'Annual' : 'Monthly'})`,
+    name: 'Folicue Botanical AI',
+    description: `Folicue Pro Plan (${options.order.billingCycle === 'yearly' ? 'Annual' : 'Monthly'})`,
     order_id: options.order.orderId,
     image: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=128&q=80',
     handler: (res) => {
       options.onSuccess(res);
     },
     prefill: {
-      name: options.userName || 'Floravia Botanist',
-      email: options.userEmail || 'botanist@floravia.ai'
+      name: options.userName || 'Folicue Botanist',
+      email: options.userEmail || 'botanist@folicue.ai'
     },
     theme: {
       color: '#10b981'

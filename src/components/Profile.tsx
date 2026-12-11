@@ -518,12 +518,12 @@ export const Profile: React.FC<ProfileProps> = ({
   const triggerTestNotification = async () => {
     try {
       await notify(
-        "🌿 Floravia Botanical Alert", 
+        "🌿 Folicue Botanical Alert", 
         `Temporal link active in ${activeTimezone}. Optimal turgor checks scheduled for ${formData.preferredReminderTime}.`,
         "success"
       );
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification("🌿 Floravia System Check", {
+        new Notification("🌿 Folicue System Check", {
           body: `Temporal care alerts online for ${activeTimezone}.`,
           icon: '/logo.png'
         });
@@ -586,7 +586,7 @@ export const Profile: React.FC<ProfileProps> = ({
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportPayload, null, 2));
       const downloadAnchor = document.createElement('a');
       downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `floravia-sanctuary-export-${new Date().toISOString().slice(0, 10)}.json`);
+      downloadAnchor.setAttribute("download", `folicue-sanctuary-export-${new Date().toISOString().slice(0, 10)}.json`);
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();
@@ -726,7 +726,7 @@ export const Profile: React.FC<ProfileProps> = ({
             <div>
               <div className="flex items-center gap-3">
                 <h1 className="text-2xl md:text-3xl font-display font-bold text-[var(--text-primary)] tracking-tight">
-                  {formData.displayName || 'Floravia Botanist'}
+                  {formData.displayName || 'Folicue Botanist'}
                 </h1>
                 {activeSub ? (
                   <span className="px-2.5 py-0.5 rounded-full bg-[var(--warning-bg)] border border-amber-300/80 text-amber-700 font-mono text-[10px] font-bold uppercase tracking-wide flex items-center gap-1">
@@ -1484,7 +1484,7 @@ export const Profile: React.FC<ProfileProps> = ({
               <div className="flex items-center gap-2.5">
                 <Crown className={`w-5 h-5 ${activeSub ? 'text-amber-700' : 'text-[#5A6D57]'}`} />
                 <h3 className="text-xl font-display font-bold text-[var(--text-primary)]">
-                  {activeSub ? activeSub.planName : 'Floravia Standard (Free)'}
+                  {activeSub ? activeSub.planName : 'Folicue Standard (Free)'}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)] font-mono text-[10px] font-bold uppercase">
                   {activeSub ? 'Active Pro' : 'Free Tier'}
@@ -1492,8 +1492,8 @@ export const Profile: React.FC<ProfileProps> = ({
               </div>
               <p className="text-xs text-[#425449] leading-relaxed max-w-lg">
                 {activeSub
-                  ? `Unlimited Gemini multimodal scans, Voice Gardener audio TTS, and longitudinal health memory active.`
-                  : `Free tier includes 3 scans daily. Upgrade to Floravia Pro for unlimited AI diagnostics and Voice Gardener.`}
+                  ? `25 monthly Gemini multimodal scans, Voice Gardener audio TTS, and longitudinal health memory active.`
+                  : `Free tier includes 5 scans per month. Upgrade to Folicue Pro for 25 monthly scans, AI diagnostics, and Voice Gardener.`}
               </p>
             </div>
 
@@ -1503,7 +1503,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 className="px-6 py-3 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] font-bold text-xs shadow-lg shadow-[var(--shadow)] transition-all cursor-pointer shrink-0 flex items-center gap-2"
               >
                 <Crown className="w-4 h-4" />
-                <span>{activeSub ? 'Manage / Extend Plan' : 'Upgrade to Floravia Pro'}</span>
+                <span>{activeSub ? 'Manage / Extend Plan' : 'Upgrade to Folicue Pro'}</span>
               </button>
             )}
           </div>
@@ -1587,7 +1587,7 @@ export const Profile: React.FC<ProfileProps> = ({
                   </div>
                   <h4 className="text-base font-display font-bold text-[var(--text-primary)]">No Invoices on File</h4>
                   <p className="text-xs text-[#5A6D57] max-w-sm mx-auto">
-                    When you subscribe to Floravia Pro, your official tax receipts, payment tokens, and GST invoices will be logged here.
+                    When you subscribe to Folicue Pro, your official tax receipts, payment tokens, and GST invoices will be logged here.
                   </p>
                   {onOpenUpgradeModal && (
                     <button
@@ -1624,7 +1624,7 @@ export const Profile: React.FC<ProfileProps> = ({
                         </div>
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-[var(--text-primary)] text-sm">{tx.planName || 'Floravia Pro'}</span>
+                            <span className="font-bold text-[var(--text-primary)] text-sm">{tx.planName || 'Folicue Pro'}</span>
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)]">
                               {tx.billingCycle === 'yearly' ? 'Annual' : 'Monthly'}
                             </span>
@@ -1827,7 +1827,7 @@ export const Profile: React.FC<ProfileProps> = ({
                     <div className="w-8 h-8 rounded-xl bg-[var(--primary-soft)] border border-[var(--primary)]/25 flex items-center justify-center text-[var(--primary)]">
                       <Sprout className="w-4 h-4" />
                     </div>
-                    <span className="font-display font-bold text-lg text-[var(--text-primary)]">Floravia Botanical AI</span>
+                    <span className="font-display font-bold text-lg text-[var(--text-primary)]">Folicue Botanical AI</span>
                   </div>
                   <p className="text-[10px] font-mono text-[#5A6D57] uppercase tracking-wider">Official Tax Invoice & Payment Receipt</p>
                 </div>
@@ -1858,7 +1858,7 @@ export const Profile: React.FC<ProfileProps> = ({
               <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs my-4">
                 <div>
                   <span className="text-[10px] text-[#5A6D57] uppercase block">Account</span>
-                  <span className="font-semibold text-[var(--text-primary)] block truncate">{formData.displayName || user?.displayName || 'Floravia Botanist'}</span>
+                  <span className="font-semibold text-[var(--text-primary)] block truncate">{formData.displayName || user?.displayName || 'Folicue Botanist'}</span>
                   <span className="text-[11px] text-[#5A6D57] font-mono block truncate">{selectedReceipt.userEmail || user?.email}</span>
                 </div>
                 <div>
@@ -1872,7 +1872,7 @@ export const Profile: React.FC<ProfileProps> = ({
               <div className="p-4 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-3">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="font-bold text-[var(--text-primary)] text-sm">{selectedReceipt.planName || 'Floravia Pro Plan'}</p>
+                    <p className="font-bold text-[var(--text-primary)] text-sm">{selectedReceipt.planName || 'Folicue Pro Plan'}</p>
                     <p className="text-[11px] text-[#5A6D57]">
                       {selectedReceipt.billingCycle === 'yearly' ? 'Annual Tier • Full Neural Vision & Diagnostics' : 'Monthly Tier • Neural Diagnostics & Care'}
                     </p>

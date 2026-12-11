@@ -186,7 +186,7 @@ const CARE_PILLARS = {
     badge: 'Hydration & Humidity',
     badgeClass: 'inline-block bg-[#FFF0DC] text-[#202B26] px-4 py-1.5 rounded-full text-[12px] font-semibold',
     title: 'Water by soil moisture, never a rigid calendar.',
-    desc: 'Most indoor plants decline from overwatering rather than drought. Floravia translates visible leaf cues into simple soil-depth checks so roots stay oxygenated and healthy.',
+    desc: 'Most indoor plants decline from overwatering rather than drought. Folicue translates visible leaf cues into simple soil-depth checks so roots stay oxygenated and healthy.',
     m1: 'Top 2–3 in. dry',
     m2: 'Deep Drain Flush',
     img: 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1200&q=85',
@@ -206,7 +206,7 @@ const CARE_PILLARS = {
     badge: 'Soil & Root Health',
     badgeClass: 'inline-block bg-[#E9E9E9] text-[#202B26] px-4 py-1.5 rounded-full text-[12px] font-semibold',
     title: 'Thriving leaves always begin in airy soil.',
-    desc: 'Compacted soil suffocates fine roots and invites rot. Floravia recommends tailored potting mixes blending orchid bark, perlite, and coco coir for your exact plant family.',
+    desc: 'Compacted soil suffocates fine roots and invites rot. Folicue recommends tailored potting mixes blending orchid bark, perlite, and coco coir for your exact plant family.',
     m1: '35% Aeration Mix',
     m2: 'pH 6.0 – 6.5',
     img: 'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=1200&q=85',
@@ -242,7 +242,7 @@ const FAQ_ITEMS = [
     tagClass: 'bg-[#C6F7EC] text-[#2C4718]',
     question: 'What happens if my photo is blurry or not a plant?',
     answer:
-      'Floravia never fabricates a diagnosis. When an image lacks sufficient visual evidence, is underexposed, or does not depict botanical foliage, the report surfaces a transparent Photo Clarity Notice explaining exactly how to retake a usable frame.',
+      'Folicue never fabricates a diagnosis. When an image lacks sufficient visual evidence, is underexposed, or does not depict botanical foliage, the report surfaces a transparent Photo Clarity Notice explaining exactly how to retake a usable frame.',
   },
   {
     id: 3,
@@ -250,7 +250,7 @@ const FAQ_ITEMS = [
     category: 'care',
     tag: 'Care & Species',
     tagClass: 'bg-[#FFF0DC] text-[#2C4718]',
-    question: 'Does Floravia work for both indoor houseplants and outdoor gardens?',
+    question: 'Does Folicue work for both indoor houseplants and outdoor gardens?',
     answer:
       'Yes. Gemini Vision recognizes thousands of indoor tropicals, succulents, bonsai, kitchen herbs, vegetables, and outdoor ornamentals—tailoring watering cadence, light intensity, and soil aeration to each specific plant family.',
   },
@@ -262,7 +262,7 @@ const FAQ_ITEMS = [
     tagClass: 'bg-[#C6F7EC] text-[#2C4718]',
     question: 'Are the treatment plans safe around pets and indoor living spaces?',
     answer:
-      'Floravia prioritizes gentle, home-friendly interventions first—such as pruning isolated leaves, improving airflow, adjusting soil drainage, and mild horticultural remedies—before suggesting harsher treatments. Always check species toxicity if you share your home with curious pets.',
+      'Folicue prioritizes gentle, home-friendly interventions first—such as pruning isolated leaves, improving airflow, adjusting soil drainage, and mild horticultural remedies—before suggesting harsher treatments. Always check species toxicity if you share your home with curious pets.',
   },
   {
     id: 5,
@@ -1290,7 +1290,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
       systemInstruction: {
         parts: [
           {
-            text: `You are Floravia, a friendly and expert botanical pathologist. Analyze the uploaded plant photograph and return a clear, structured JSON diagnostic report.
+            text: `You are Folicue, a friendly and expert botanical pathologist. Analyze the uploaded plant photograph and return a clear, structured JSON diagnostic report.
 Never present predictions as laboratory certainty; use honest, evidence-based language ("consistent with", "suggests").
 If the image is not a plant or is too dark/blurry for a confident reading, set imageSufficiency to "insufficient" or "partial" and explain clearly in sufficiencyNote.
 If the plant appears healthy, state "Healthy Foliage — No Active Disease Detected" and give optimal ongoing care.`,
@@ -1749,7 +1749,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
               </svg>
             </span>
             <span className="font-display font-semibold text-[18px] tracking-[-0.02em] text-[#202B26]">
-              Floravia
+              Folicue
             </span>
           </a>
 
@@ -1910,7 +1910,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
               </h1>
 
               <p className="hero-fade text-[16px] sm:text-[17.5px] text-[#202B26]/75 leading-[1.7] max-w-xl">
-                Upload a photograph of any houseplant or garden leaf. Floravia identifies the
+                Upload a photograph of any houseplant or garden leaf. Folicue identifies the
                 species, detects subtle diseases or pests, and builds a calm, actionable recovery
                 plan in seconds.
               </p>
@@ -2068,7 +2068,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
           <div className="max-w-[1380px] w-full mx-auto px-5 sm:px-8 lg:px-12 mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-3 max-w-xl">
               <span className="inline-block bg-[#C6F7EC] text-[#2C4718] px-3.5 py-1 rounded-full text-[11.5px] font-semibold uppercase tracking-[0.1em]">
-                What Floravia Detects
+                What Folicue Detects
               </span>
               <h2 className="font-display font-normal text-[32px] sm:text-[42px] leading-[1.1] tracking-[-0.025em] text-[#202B26]">
                 Subtle signals caught before they spread.
@@ -2779,7 +2779,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                 >
                   <img
                     src="https://images.unsplash.com/photo-1614594975525-e45190c55d0b?auto=format&fit=crop&w=1200&q=85"
-                    alt="Day 28 thriving leaf after Floravia recovery plan"
+                    alt="Day 28 thriving leaf after Folicue recovery plan"
                     className="w-full h-full object-cover pointer-events-none"
                   />
                   <span className="absolute top-4 right-4 z-10 bg-[#E2FECE] text-[#2C4718] px-3.5 py-1 rounded-full text-[12px] font-semibold">
@@ -3131,7 +3131,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                 </h2>
 
                 <p className="text-[15.5px] sm:text-[16.5px] text-[#FEFEFE]/80 max-w-xl leading-[1.68]">
-                  Upload a photograph in seconds. Floravia reads subtle leaf signals, identifies
+                  Upload a photograph in seconds. Folicue reads subtle leaf signals, identifies
                   species with Gemini Vision, and hands you a calm, actionable recovery plan.
                 </p>
 
@@ -3262,7 +3262,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   </span>
                   <div>
                     <span className="block font-display font-semibold text-[20px] tracking-[-0.02em] text-[#202B26] leading-none">
-                      Floravia
+                      Folicue
                     </span>
                     <span className="block text-[11px] uppercase tracking-[0.14em] text-[#90A38A] font-medium mt-1">
                       Botanical AI Studio
@@ -3419,7 +3419,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
 
             {/* Middle Utility Bar */}
             <div className="py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#90A38A]">
-              <span>&copy; 2026 Floravia Botanical Intelligence. All rights reserved.</span>
+              <span>&copy; 2026 Folicue Botanical Intelligence. All rights reserved.</span>
               <div className="flex items-center gap-6">
                 <a
                   href="#hero"
@@ -3463,7 +3463,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                 id="footer-wordmark"
                 className="font-display font-medium tracking-[-0.045em] text-[18.5vw] leading-[0.8] bg-gradient-to-b from-[#2C4718]/[0.11] via-[#2C4718]/[0.06] to-transparent bg-clip-text text-transparent block will-change-transform"
               >
-                FLORAVIA
+                FOLICUE
               </span>
             </div>
           </div>
@@ -3505,7 +3505,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
 
             <div className="space-y-2 pr-8">
               <span className="inline-flex items-center gap-2 bg-[#E2FECE] text-[#2C4718] px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-[0.1em]">
-                Floravia Sanctuary
+                Folicue Sanctuary
               </span>
               <h3
                 id="signin-modal-title"
@@ -3519,7 +3519,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
               </h3>
               <p className="text-[14px] text-[#202B26]/70">
                 {signInMode === 'signup'
-                  ? 'Join Floravia to save diagnostic dossiers, track plant recoveries, and sync care reminders.'
+                  ? 'Join Folicue to save diagnostic dossiers, track plant recoveries, and sync care reminders.'
                   : signInMode === 'forgot-password'
                   ? 'Enter your email address and we will send you a password reset link.'
                   : 'Save diagnostic dossiers, track 28-day plant recoveries, and sync care reminders.'}

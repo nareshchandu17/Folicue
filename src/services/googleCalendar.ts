@@ -130,8 +130,8 @@ export async function createGoogleCalendarCareEvent(
     payload.notes ? `Care Notes: ${payload.notes}` : '',
     '',
     '----------------------------------------',
-    'Automated via Floravia Botanical Neural System 🌱',
-    'Tag: #FloraviaCare #PlantCare'
+    'Automated via Folicue Botanical Neural System 🌱',
+    'Tag: #FolicueCare #PlantCare'
   ].filter(Boolean).join('\n');
 
   // Reminders for push notifications
@@ -273,7 +273,7 @@ export async function listSyncedFloraviaCalendarEvents(): Promise<GoogleCalendar
     const accessToken = await getCalendarAccessToken();
     const now = new Date().toISOString();
     const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events');
-    url.searchParams.set('q', 'FloraviaCare');
+    url.searchParams.set('q', 'FolicueCare');
     url.searchParams.set('timeMin', now);
     url.searchParams.set('singleEvents', 'true');
     url.searchParams.set('orderBy', 'startTime');

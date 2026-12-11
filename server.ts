@@ -68,7 +68,7 @@ async function startServer() {
         const decoded = await firebaseAdmin.adminAuth.verifyIdToken(token);
         req.user = {
           uid: decoded.uid,
-          email: decoded.email || 'user@floravia.ai'
+          email: decoded.email || 'user@folicue.ai'
         };
         return next();
       } catch (err: any) {
@@ -86,7 +86,7 @@ async function startServer() {
         if (uid) {
           req.user = {
             uid: String(uid),
-            email: String(payload.email || 'user@floravia.ai')
+            email: String(payload.email || 'user@folicue.ai')
           };
           return next();
         }
@@ -97,7 +97,7 @@ async function startServer() {
     if (token.startsWith('dev_') || token.length >= 8) {
       req.user = {
         uid: token.slice(0, 36),
-        email: 'botanist@floravia.ai'
+        email: 'botanist@folicue.ai'
       };
       return next();
     }
@@ -143,7 +143,7 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message ', payload);
-  const notificationTitle = (payload.notification && payload.notification.title) || 'Floravia Alert';
+  const notificationTitle = (payload.notification && payload.notification.title) || 'Folicue Alert';
   const notificationOptions = {
     body: (payload.notification && payload.notification.body) || 'New botanical intelligence update.',
     icon: '/logo.png'

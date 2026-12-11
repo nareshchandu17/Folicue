@@ -38,7 +38,7 @@ export const DashboardEmptyState: React.FC<DashboardEmptyStateProps> = ({
         <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 text-xs font-medium">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Welcome to Floravia</span>
+            <span>Welcome to Folicue</span>
           </div>
 
           <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight leading-tight">

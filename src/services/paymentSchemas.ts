@@ -9,7 +9,7 @@ import { CanonicalPlanConfig } from '../types/payment';
 // Immutable Canonical Pricing Configuration (Single Source of Truth)
 export const CANONICAL_PLANS: CanonicalPlanConfig = {
   id: 'pro',
-  name: 'Floravia Pro Plan',
+  name: 'Folicue Pro Plan',
   tagline: 'Unlimited neural diagnostics, turgor telemetry, and microclimate sync',
   description: 'Full-spectrum plant pathology cures, cellular conductance telemetry, and continuous cloud sync',
   features: [

@@ -1,11 +1,11 @@
 # 🌿 product_brain.md — Product Vision & Strategy
-> **Floravia** — The AI-Powered Plant Intelligence Platform
+> **Folicue** — The AI-Powered Plant Intelligence Platform
 
 ---
 
 ## 1. Product Vision
 
-Floravia is a premium, AI-first gardening companion that transforms the way plant lovers interact with their green world. Using computer vision and conversational AI, it identifies any plant from a photo in seconds and delivers personalized, expert-level care guidance through a stunning, immersive interface.
+Folicue is a premium, AI-first gardening companion that transforms the way plant lovers interact with their green world. Using computer vision and conversational AI, it identifies any plant from a photo in seconds and delivers personalized, expert-level care guidance through a stunning, immersive interface.
 
 The product feels like **a living, breathing ecosystem** — not a utility app. Every screen should evoke the beauty of nature fused with cutting-edge technology. Think: *Apple meets botanical garden meets Framer showcase.*
 
@@ -97,7 +97,7 @@ The product feels like **a living, breathing ecosystem** — not a utility app. 
 
 ## 7. Competitive Differentiation
 
-| Feature | Floravia | PlantNet | PictureThis | iNaturalist |
+| Feature | Folicue | PlantNet | PictureThis | iNaturalist |
 |---|---|---|---|---|
 | Premium UI/UX | ✅ Framer-level | ❌ | ⚠️ Dated | ❌ |
 | AI Chatbot | ✅ Sage (GPT-4o) | ❌ | ❌ | ❌ |
@@ -110,7 +110,7 @@ The product feels like **a living, breathing ecosystem** — not a utility app. 
 
 ## 8. Brand Identity
 
-- **Name**: Floravia
+- **Name**: Folicue
 - **Tagline**: *"Know Your Green."*
 - **Personality**: Intelligent, warm, sophisticated, curious
 - **Voice**: Like a brilliant botanist friend — knowledgeable but never condescending

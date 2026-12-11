@@ -440,7 +440,7 @@ export async function processWebhookEvent(
       const paymentId = paymentEntity?.id;
       const notes = paymentEntity?.notes || orderEntity?.notes || {};
       const userId = notes.userId ? String(notes.userId) : undefined;
-      const userEmail = notes.userEmail ? String(notes.userEmail) : (paymentEntity?.email || 'user@floravia.ai');
+      const userEmail = notes.userEmail ? String(notes.userEmail) : (paymentEntity?.email || 'user@folicue.ai');
       const billingCycle: BillingCycle = (notes.billingCycle === 'monthly' ? 'monthly' : 'yearly');
 
       if (userId && orderId && paymentId) {
@@ -545,7 +545,7 @@ export async function getAuthoritativeSubscription(userId: string): Promise<User
     return {
       status: 'none',
       planId: 'free',
-      planName: 'Floravia Free',
+      planName: 'Folicue Free',
       isPro: false
     };
   }

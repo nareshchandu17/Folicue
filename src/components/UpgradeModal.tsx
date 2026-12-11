@@ -72,8 +72,8 @@ const COMPARISON_CATEGORIES: FeatureCategory[] = [
       {
         feature: 'Species Identification Scans',
         description: 'Instant botanical taxonomy, scientific name & care attributes',
-        basic: '3 scans / day',
-        premium: 'Unlimited instant scans',
+        basic: '5 scans / month',
+        premium: '25 scans / month',
         isKeyDiff: true
       },
       {
@@ -215,7 +215,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   const handleStartPayment = async () => {
     setCheckoutError(null);
     if (!user) {
-      setCheckoutError('Please sign in to upgrade to Floravia Pro.');
+      setCheckoutError('Please sign in to upgrade to Folicue Pro.');
       return;
     }
 
@@ -260,7 +260,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                 currency: 'INR',
                 billingCycle,
                 timestamp: new Date().toISOString(),
-                userEmail: user?.email || 'botanist@floravia.ai',
+                userEmail: user?.email || 'botanist@folicue.ai',
                 method: 'RAZORPAY_CHECKOUT'
               };
 
@@ -346,9 +346,9 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Razorpay Verified</span>
                   </div>
-                  <h3 className="text-2xl font-bold text-white">Welcome to Floravia Pro!</h3>
+                  <h3 className="text-2xl font-bold text-white">Welcome to Folicue Pro!</h3>
                   <p className="text-xs text-slate-300 max-w-xs mx-auto">
-                    Unlimited scans, neural telemetry, and care alerts are now unlocked on your account.
+                    25 monthly scans, neural telemetry, and care alerts are now unlocked on your account.
                   </p>
                 </div>
 
@@ -450,13 +450,13 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                     <div className="text-center space-y-2 mb-6">
                       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
                         <Crown className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Floravia Pro Plan</span>
+                        <span>Folicue Pro Plan</span>
                       </div>
                       <h3 className="text-2xl md:text-3xl font-bold text-white">
                         Elevate Your Plant Care
                       </h3>
                       <p className="text-xs md:text-sm text-slate-400 max-w-sm mx-auto">
-                        Unlock unlimited identification scans, advanced neural bio-signals, and automated care sync.
+                        Unlock 25 monthly identification scans, advanced neural bio-signals, and automated care sync.
                       </p>
                     </div>
 
@@ -675,7 +675,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                                     <Crown className="w-3 h-3 text-amber-400" />
                                     Premium
                                   </span>
-                                  <h4 className="text-sm font-bold text-emerald-300">Floravia Pro</h4>
+                                  <h4 className="text-sm font-bold text-emerald-300">Folicue Pro</h4>
                                   <p className="text-base font-extrabold text-white font-mono">
                                     ₹{monthlyRateINR}
                                     <span className="text-[11px] font-normal text-slate-400">/mo</span>
@@ -776,7 +776,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                       <div className="space-y-0.5 text-center sm:text-left">
                         <div className="flex items-center justify-center sm:justify-start gap-1.5">
                           <Crown className="w-4 h-4 text-amber-400" />
-                          <span className="font-bold text-white text-sm">Floravia Pro Premium</span>
+                          <span className="font-bold text-white text-sm">Folicue Pro Premium</span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold">
                             ₹{amountINR.toLocaleString('en-IN')}/{billingCycle === 'yearly' ? 'yr' : 'mo'}
                           </span>

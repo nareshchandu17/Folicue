@@ -95,7 +95,7 @@ export async function recordUserTransaction(receipt: {
 
   const cleanCurrency = (receipt.currency === 'USD' ? 'USD' : 'INR') as PaymentCurrency;
   const cleanCycle: BillingCycle = receipt.billingCycle === 'monthly' ? 'monthly' : 'yearly';
-  const cleanPlanName = sanitizePaymentString(receipt.planName) || 'Floravia Pro Plan';
+  const cleanPlanName = sanitizePaymentString(receipt.planName) || 'Folicue Pro Plan';
   const cleanPlanId = sanitizePaymentString(receipt.planId) || 'pro';
   const cleanOrderId = receipt.razorpay_order_id 
     ? sanitizePaymentString(receipt.razorpay_order_id) 
@@ -148,7 +148,7 @@ export async function getUserTransactions(): Promise<UserTransaction[]> {
         orderId: r.razorpay_order_id || `order_${idx}`,
         signature: r.razorpay_signature,
         planId: r.planId || 'pro',
-        planName: r.planName || 'Floravia Pro Plan',
+        planName: r.planName || 'Folicue Pro Plan',
         amount: r.amount || 5028,
         currency: r.currency || 'INR',
         billingCycle: r.billingCycle || 'yearly',

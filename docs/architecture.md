@@ -1,5 +1,5 @@
 # 🏗️ architecture.md — Technical Architecture
-> **Floravia** — Frontend, Backend, AI Pipeline & Data Schema
+> **Folicue** — Frontend, Backend, AI Pipeline & Data Schema
 
 ---
 

@@ -1,15 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { 
-  Home, 
-  Camera, 
-  Sprout, 
-  Calendar, 
-  Users, 
-  BookOpen, 
-  Sparkles, 
-  Bell, 
-  ShoppingBag, 
-  Settings, 
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  LayoutGrid,
+  ScanSearch,
+  Sprout,
+  Calendar,
+  MessageCircle,
+  BookOpen,
+  Users,
+  Settings,
   Crown,
   ChevronDown,
   Leaf,
@@ -17,23 +15,57 @@ import {
   LogIn,
   ShieldAlert,
   UserPlus,
-  PanelLeftClose
+  PanelLeftClose,
+  PanelLeftOpen,
+  type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useSubscription } from '../hooks/useSubscription';
+import { useScanQuota } from '../hooks/useScanQuota';
 
-export type NavigationTab = 
-  | 'home' 
-  | 'identify' 
-  | 'diagnose' 
-  | 'garden' 
-  | 'calendar' 
-  | 'community' 
-  | 'guide' 
-  | 'chat' 
-  | 'reminders' 
-  | 'shop' 
+export type NavigationTab =
+  | 'home'
+  | 'identify'
+  | 'diagnose'
+  | 'garden'
+  | 'calendar'
+  | 'community'
+  | 'guide'
+  | 'chat'
+  | 'reminders'
+  | 'shop'
   | 'profile';
+
+interface NavItem {
+  id: NavigationTab;
+  label: string;
+  icon: LucideIcon;
+}
+
+interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: 'YOUR GARDEN',
+    items: [
+      { id: 'home', label: 'Overview', icon: LayoutGrid },
+      { id: 'identify', label: 'Plant Scanner', icon: ScanSearch },
+      { id: 'garden', label: 'My Plants', icon: Sprout },
+      { id: 'calendar', label: 'Care Planner', icon: Calendar },
+      { id: 'chat', label: 'Ask Sage', icon: MessageCircle },
+    ],
+  },
+  {
+    title: 'DISCOVER',
+    items: [
+      { id: 'guide', label: 'Plant Care Guide', icon: BookOpen },
+      { id: 'community', label: 'Community', icon: Users },
+    ],
+  },
+];
 
 interface SidebarProps {
   activeTab: NavigationTab;
@@ -41,204 +73,328 @@ interface SidebarProps {
   onOpenUpgradeModal: () => void;
   onOpenAuthModal?: (mode?: 'login' | 'signup' | 'verify-email') => void;
   onToggleCollapse?: () => void;
+  isCollapsed?: boolean;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ 
-  activeTab, 
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
   setActiveTab,
   onOpenUpgradeModal,
   onOpenAuthModal,
-  onToggleCollapse
+  onToggleCollapse,
+  isCollapsed = false,
 }) => {
   const { user, isEmailVerified, signOut } = useAuth();
   const { isPro, subscription } = useSubscription();
-  const [showUserMenu, setShowUserMenu] = React.useState(false);
-  const activePlan = isPro ? (subscription?.planName || 'Floravia Pro Plan') : null;
+  const { remaining, limit } = useScanQuota();
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
-  const navItems: { id: NavigationTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'identify', label: 'Identify Plant', icon: Camera },
-    { id: 'garden', label: 'My Garden', icon: Sprout },
-    { id: 'calendar', label: 'Care Calendar', icon: Calendar },
-    { id: 'community', label: 'Community Forum', icon: Users },
-    { id: 'guide', label: 'Plant Care Guide', icon: BookOpen },
-    { id: 'chat', label: 'AI Assistant', icon: Sparkles },
-    { id: 'reminders', label: 'Reminders', icon: Bell },
-    { id: 'shop', label: 'Shop', icon: ShoppingBag },
-    { id: 'profile', label: 'Settings', icon: Settings },
-  ];
+  const activePlan = isPro ? (subscription?.planName || 'Folicue Pro') : null;
+
+  useEffect(() => {
+    if (!showUserMenu) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowUserMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showUserMenu]);
 
   return (
-    <aside className="w-64 bg-[var(--surface)] border-r border-[var(--border)] flex flex-col justify-between h-full shrink-0 z-40 select-none shadow-[var(--shadow)]">
-      {/* Top Brand / Logo & Collapse Button */}
-      <div className="p-4 pb-2 flex items-center justify-between gap-2">
-        <div 
+    <aside
+      className={`bg-[#FEFEFE] border-r border-[#E8EFEC] h-screen sticky top-0 flex flex-col shrink-0 z-40 select-none transition-[width] duration-200 ease-in-out ${
+        isCollapsed ? 'w-[72px] px-3 py-5' : 'w-[256px] px-4 py-5'
+      }`}
+    >
+      {/* Header */}
+      <div
+        className={`border-b border-[#E8EFEC] pb-4 mb-5 flex ${
+          isCollapsed ? 'flex-col items-center gap-3' : 'items-center justify-between gap-2'
+        }`}
+      >
+        <button
+          type="button"
           onClick={() => setActiveTab('home')}
-          className="flex items-center gap-3 cursor-pointer group flex-1 min-w-0"
+          title={isCollapsed ? 'Folicue — Overview' : undefined}
+          className={`flex items-center gap-3 cursor-pointer group text-left ${
+            isCollapsed ? 'justify-center' : 'flex-1 min-w-0'
+          }`}
         >
-          <div className="w-9 h-9 rounded-[var(--radius-component)] bg-[var(--primary-soft)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)] group-hover:scale-105 transition-transform shrink-0">
-            <Leaf className="w-5 h-5 text-[var(--primary)]" />
+          <div className="w-9 h-9 rounded-xl bg-[#EBF5EE] border border-[#DDEBE2] flex items-center justify-center text-[#1B4332] group-hover:bg-[#E2EFE6] transition-colors shrink-0">
+            <Leaf className="w-[18px] h-[18px]" strokeWidth={1.75} />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)] flex items-center gap-1.5 truncate">
-              Floravia
-            </h1>
-            <p className="text-[11px] text-[var(--text-secondary)] font-medium tracking-wide truncate">
-              AI Plant Care Companion
-            </p>
-          </div>
-        </div>
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <h1 className="text-[16px] font-semibold tracking-tight text-[#1B4332] truncate leading-tight">
+                Folicue
+              </h1>
+              <p className="text-[11px] text-[#7A8F82] font-normal truncate mt-0.5">
+                Your plant-care companion
+              </p>
+            </div>
+          )}
+        </button>
 
         {onToggleCollapse && (
           <button
+            type="button"
             onClick={onToggleCollapse}
-            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--primary)] rounded-lg hover:bg-[var(--surface-muted)] border border-transparent hover:border-[var(--border)] transition-colors cursor-pointer shrink-0"
-            title="Collapse sidebar (Ctrl+B)"
-            aria-label="Collapse sidebar"
+            className="p-1.5 text-[#5C7065] hover:text-[#1B4332] rounded-lg hover:bg-[#F4F8F6] transition-colors duration-150 cursor-pointer shrink-0"
+            title={isCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <PanelLeftClose className="w-4 h-4" />
+            {isCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" strokeWidth={1.6} />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" strokeWidth={1.6} />
+            )}
           </button>
         )}
       </div>
 
-      {/* Middle Navigation Menu */}
-      <div className="flex-1 px-3 py-4 space-y-1 overflow-y-auto hide-scrollbar">
-        {navItems.map((item) => {
-          const isActive = activeTab === item.id;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[var(--radius-component)] text-sm font-medium transition-all text-left group cursor-pointer ${
-                isActive
-                  ? 'bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--accent-strong)] font-semibold shadow-sm'
-                  : 'text-[#4D5E54] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)] border border-transparent'
-              }`}
-            >
-              <Icon 
-                className={`w-4 h-4 transition-transform duration-200 group-hover:scale-110 ${
-                  isActive ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)] group-hover:text-[var(--primary)]'
-                }`} 
-              />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Bottom Area: Premium Card + User Profile Pill */}
-      <div className="p-3 pt-0 space-y-3">
-        {/* Premium Card */}
-        <div className="p-3.5 rounded-[var(--radius-card)] bg-[var(--surface-muted)] border border-[var(--border)] relative overflow-hidden group">
-          <div className="flex items-center gap-2 mb-1.5">
-            <Crown className={`w-4 h-4 ${activePlan ? 'text-[var(--primary)]' : 'text-amber-600'}`} />
-            <span className="text-xs font-bold text-[var(--primary)] tracking-wide">
-              {activePlan ? `${activePlan} Active` : 'Premium Plan'}
-            </span>
-          </div>
-          <p className="text-[11px] text-[#5A6D57] mb-3 leading-tight">
-            {activePlan ? 'Unlimited neural scans & diagnostic AI active' : 'You have 23 scans left this month'}
-          </p>
-          <button 
-            onClick={onOpenUpgradeModal}
-            className="w-full py-2 px-3 bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] font-bold text-xs rounded-[var(--radius-component)] transition-all shadow-[var(--shadow)] cursor-pointer"
+      {/* Grouped Navigation */}
+      <nav className="flex-1 overflow-y-auto hide-scrollbar" aria-label="Primary Navigation">
+        {NAV_SECTIONS.map((section, sectionIndex) => (
+          <div
+            key={section.title}
+            className={sectionIndex > 0 ? 'mt-5 pt-5 border-t border-[#EEF3F1]' : ''}
           >
-            {activePlan ? 'Manage Plan' : 'Upgrade Plan'}
-          </button>
-        </div>
+            {!isCollapsed && (
+              <div className="text-[11px] font-medium tracking-[0.08em] uppercase text-[#7A8F82] px-3 mb-2">
+                {section.title}
+              </div>
+            )}
 
-        {/* User Profile Pill */}
+            <div className="space-y-1">
+              {section.items.map((item) => {
+                const isActive =
+                  activeTab === item.id ||
+                  (item.id === 'calendar' && activeTab === 'reminders');
+                const Icon = item.icon;
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    title={isCollapsed ? item.label : undefined}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`h-10 flex items-center rounded-xl text-[14px] transition-colors duration-150 cursor-pointer ${
+                      isCollapsed
+                        ? 'w-10 mx-auto justify-center px-0'
+                        : 'w-full gap-3 py-2.5 px-3 text-left'
+                    } ${
+                      isActive
+                        ? 'bg-[#EBF5EE] text-[#1B4332] font-semibold'
+                        : 'text-[#24332B] font-medium hover:bg-[#F4F8F6]'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-[18px] h-[18px] shrink-0 transition-colors duration-150 ${
+                        isActive ? 'text-[#1B4332]' : 'text-[#5C7065]'
+                      }`}
+                      strokeWidth={1.6}
+                    />
+                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* Clean Footer */}
+      <div className="mt-auto pt-4 border-t border-[#E8EFEC] space-y-2.5" ref={userMenuRef}>
+        {!isCollapsed && (
+          <div className="px-3 text-[12px] text-[#5C7065] flex items-center gap-1 truncate">
+            {activePlan ? (
+              <>
+                <span className="truncate">
+                  {remaining}/{limit} scans left
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenUpgradeModal}
+                  className="text-[#1B4332] font-medium hover:underline cursor-pointer shrink-0 ml-auto"
+                >
+                  Manage
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  {remaining} of {limit} {remaining === 1 ? 'scan' : 'scans'} left ·
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenUpgradeModal}
+                  className="text-[#1B4332] font-medium hover:underline cursor-pointer"
+                >
+                  Upgrade
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Profile Row & Popover */}
         <div className="relative">
-          <div 
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            className={`flex items-center justify-between p-2 rounded-[var(--radius-component)] border transition-colors cursor-pointer ${
-              user && !isEmailVerified
-                ? 'bg-[var(--warning-bg)] border-amber-300 hover:border-amber-400'
-                : 'bg-[var(--surface-muted)] border-[var(--border)] hover:border-[var(--accent-strong)]'
+          <button
+            type="button"
+            onClick={() => setShowUserMenu((prev) => !prev)}
+            title={isCollapsed ? 'Account & Settings' : undefined}
+            aria-expanded={showUserMenu}
+            aria-haspopup="menu"
+            className={`w-full flex items-center rounded-xl transition-colors duration-150 cursor-pointer hover:bg-[#F4F8F6] ${
+              isCollapsed ? 'justify-center p-1.5' : 'justify-between px-2.5 py-2 gap-2.5'
             }`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
               <div className="relative shrink-0">
-                <img 
-                  src={user?.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'} 
-                  alt="Avatar" 
-                  className="w-8 h-8 rounded-full object-cover border border-[var(--border)]" 
+                <img
+                  src={
+                    user?.photoURL ||
+                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'
+                  }
+                  alt="User avatar"
+                  className="w-8 h-8 rounded-full object-cover border border-[#E8EFEC]"
                 />
                 {user && !isEmailVerified && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-[var(--surface)]" />
+                  <span
+                    className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-[#FEFEFE]"
+                    title="Email verification pending"
+                  />
                 )}
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-[var(--text-primary)] truncate">
-                  {user ? (user.displayName || user.email?.split('@')[0]) : 'Guest Botanist'}
-                </p>
-                <p className="text-[10px] text-[var(--text-secondary)] truncate">
-                  {user ? (isEmailVerified ? 'Verified Member' : 'Verification Pending') : 'Click to Sign In'}
-                </p>
-              </div>
-            </div>
-            <ChevronDown className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
-          </div>
 
-          {/* User Popover Menu */}
+              {!isCollapsed && (
+                <div className="min-w-0 text-left">
+                  <p className="text-[13px] font-medium text-[#24332B] truncate leading-tight">
+                    {user ? user.displayName || user.email?.split('@')[0] : 'Guest Botanist'}
+                  </p>
+                  <p className="text-[11px] text-[#7A8F82] truncate mt-0.5">
+                    {user && !isEmailVerified ? 'Verification pending' : 'Profile & settings'}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {!isCollapsed && (
+              <ChevronDown
+                className={`w-4 h-4 text-[#7A8F82] shrink-0 transition-transform duration-150 ${
+                  showUserMenu ? 'rotate-180' : ''
+                }`}
+                strokeWidth={1.6}
+              />
+            )}
+          </button>
+
           {showUserMenu && (
-            <div className="absolute bottom-full left-0 right-0 mb-2 p-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-component)] shadow-[var(--shadow)] z-50 space-y-1">
+            <div
+              role="menu"
+              className={`absolute z-50 p-1.5 bg-[#FEFEFE] border border-[#E8EFEC] rounded-xl shadow-[0_8px_24px_rgba(27,67,50,0.08)] space-y-0.5 ${
+                isCollapsed
+                  ? 'left-full bottom-0 ml-2 w-56'
+                  : 'bottom-full left-0 right-0 mb-2'
+              }`}
+            >
               {user && !isEmailVerified && (
-                <button 
+                <button
+                  type="button"
+                  role="menuitem"
                   onClick={() => {
                     onOpenAuthModal?.('verify-email');
                     setShowUserMenu(false);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-amber-800 hover:bg-[var(--warning-bg)] rounded-lg text-left font-bold"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-amber-800 hover:bg-amber-50 rounded-lg text-left font-medium transition-colors cursor-pointer"
                 >
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                  <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" strokeWidth={1.6} />
                   Verify Email
                 </button>
               )}
 
-              <button 
+              <button
+                type="button"
+                role="menuitem"
                 onClick={() => {
                   setActiveTab('profile');
                   setShowUserMenu(false);
                 }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[var(--text-primary)] hover:text-[var(--primary)] hover:bg-[var(--surface-muted)] rounded-lg text-left"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#24332B] hover:bg-[#F4F8F6] hover:text-[#1B4332] rounded-lg text-left font-medium transition-colors cursor-pointer"
               >
-                <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-                Profile & Settings
+                <Settings className="w-4 h-4 text-[#5C7065] shrink-0" strokeWidth={1.6} />
+                Account & Settings
               </button>
 
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onOpenUpgradeModal();
+                  setShowUserMenu(false);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#24332B] hover:bg-[#F4F8F6] hover:text-[#1B4332] rounded-lg text-left font-medium transition-colors cursor-pointer"
+              >
+                <Crown className="w-4 h-4 text-[#5C7065] shrink-0" strokeWidth={1.6} />
+                {activePlan ? 'Manage Subscription' : 'Manage Subscription / Upgrade'}
+              </button>
+
+              <div className="my-1 border-t border-[#EEF3F1]" />
+
               {user ? (
-                <button 
+                <button
+                  type="button"
+                  role="menuitem"
                   onClick={() => {
                     signOut();
                     setShowUserMenu(false);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-lg text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-rose-600 hover:bg-rose-50 rounded-lg text-left font-medium transition-colors cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Sign Out
+                  <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.6} />
+                  Sign out
                 </button>
               ) : (
                 <>
-                  <button 
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => {
                       onOpenAuthModal?.('login');
                       setShowUserMenu(false);
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[var(--primary)] hover:bg-[var(--primary-soft)] rounded-lg text-left font-semibold"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#1B4332] hover:bg-[#EBF5EE] rounded-lg text-left font-medium transition-colors cursor-pointer"
                   >
-                    <LogIn className="w-3.5 h-3.5" />
-                    Sign In
+                    <LogIn className="w-4 h-4 shrink-0" strokeWidth={1.6} />
+                    Sign in
                   </button>
-                  <button 
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => {
                       onOpenAuthModal?.('signup');
                       setShowUserMenu(false);
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-teal-800 hover:bg-[var(--accent)] rounded-lg text-left font-semibold"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#24332B] hover:bg-[#F4F8F6] rounded-lg text-left font-medium transition-colors cursor-pointer"
                   >
-                    <UserPlus className="w-3.5 h-3.5" />
+                    <UserPlus className="w-4 h-4 text-[#5C7065] shrink-0" strokeWidth={1.6} />
                     Create Account
                   </button>
                 </>

@@ -38,7 +38,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
               <Leaf className="w-5 h-5" />
             </div>
             <h1 className="text-xl md:text-2xl font-display tracking-wide font-bold bg-clip-text text-transparent bg-gradient-to-r from-green-300 to-teal-300">
-              Floravia
+              Folicue
             </h1>
           </div>
           

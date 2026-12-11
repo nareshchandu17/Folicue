@@ -455,7 +455,7 @@ export const FertilizerCalculator: React.FC<FertilizerCalculatorProps> = ({
 
   // Copy full prescription to clipboard
   const handleCopyRecipe = () => {
-    const text = `🌿 Floravia Botanical Fertilizer Prescription:
+    const text = `🌿 Folicue Botanical Fertilizer Prescription:
 Plant: ${currentSpecies.name} (${currentSpecies.scientificName})
 Growth Stage: ${currentStage.label}
 Recommended NPK: ${calculationResult.targetNPK}

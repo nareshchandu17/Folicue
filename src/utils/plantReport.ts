@@ -253,7 +253,7 @@ export function generatePrintablePlantReportHtml(plant: DashboardPlant): string 
     <!-- Header Section -->
     <div class="header-bar">
       <div>
-        <div class="brand-title">Floravia Botanical Intelligence</div>
+        <div class="brand-title">Folicue Botanical Intelligence</div>
         <h1 class="plant-heading">${plant.name}${plant.nickname ? ` <span style="font-size: 18px; color: #059669; font-family: 'Plus Jakarta Sans'; font-weight: 500;">("${plant.nickname}")</span>` : ''}</h1>
         <div class="scientific-name">${plant.scientificName}</div>
       </div>
@@ -407,7 +407,7 @@ export function generatePrintablePlantReportHtml(plant: DashboardPlant): string 
 
     <!-- Footer -->
     <div class="footer-notice">
-      <div>Floravia Botanical Intelligence Platform • Automated Plant Telemetry Report</div>
+      <div>Folicue Botanical Intelligence Platform • Automated Plant Telemetry Report</div>
       <div>Confidential Botanical Diagnostic • Page 1 of 1</div>
     </div>
   </div>
@@ -428,7 +428,7 @@ export function downloadPlantReport(plant: DashboardPlant): void {
     .replace(/[^a-z0-9]/gi, '_')
     .toLowerCase();
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const fileName = `Floravia_Report_${sanitizedName}_${dateStamp}.html`;
+  const fileName = `Folicue_Report_${sanitizedName}_${dateStamp}.html`;
 
   const link = document.createElement('a');
   link.href = url;

@@ -26,8 +26,8 @@ export const PlantAnalysis: React.FC<PlantAnalysisProps> = ({ analysis, image })
 
   const handleShare = async () => {
     const shareData = {
-      title: `Floravia | ${analysis.name} ID`,
-      text: `I just used Floravia to identify my ${analysis.name} (${analysis.scientificName})! It has a vigor score of ${analysis.healthScore}% and is feeling ${analysis.mood}. Check out this botanical report! 🌿`,
+      title: `Folicue | ${analysis.name} ID`,
+      text: `I just used Folicue to identify my ${analysis.name} (${analysis.scientificName})! It has a vigor score of ${analysis.healthScore}% and is feeling ${analysis.mood}. Check out this botanical report! 🌿`,
       url: window.location.href,
     };
 

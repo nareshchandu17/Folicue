@@ -80,7 +80,7 @@ export const TechnicalScan: React.FC<TechnicalScanProps> = ({ image, showTechnic
                 </div>
               </div>
               <div className="text-[10px] font-mono text-green-500/60 leading-none text-right">
-                VER: FLORAVIA_v4.2<br />
+                VER: FOLICUE_v4.2<br />
                 ENGINE: BOTANICAL_CORE<br />
                 UID: {Math.random().toString(36).substring(7).toUpperCase()}
               </div>

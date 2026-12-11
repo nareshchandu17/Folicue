@@ -325,7 +325,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <h3 className="text-base font-bold text-[var(--text-primary)]">
                     {mode === 'verify-email' && 'Email Verification Required'}
                     {mode === 'signup' && 'Create Your Account'}
-                    {mode === 'login' && 'Sign In to Floravia'}
+                    {mode === 'login' && 'Sign In to Folicue'}
                     {mode === 'forgot-password' && 'Reset Password'}
                   </h3>
                   <p className="text-xs text-[var(--primary)]">
@@ -493,7 +493,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="alex@floravia.botany"
+                      placeholder="alex@folicue.botany"
                       required
                       className="w-full bg-[var(--surface-muted)] border border-[var(--border)] focus:border-[var(--primary)] rounded-xl py-2.5 pl-10 pr-4 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none transition-colors"
                     />
@@ -590,7 +590,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="maya@floravia.botany"
+                        placeholder="maya@folicue.botany"
                         required
                         className="w-full bg-[var(--surface-muted)] border border-[var(--border)] focus:border-[var(--primary)] rounded-xl py-2.5 pl-10 pr-4 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none transition-colors"
                       />
