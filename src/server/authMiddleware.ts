@@ -107,7 +107,10 @@ export async function authenticateUser(
         role,
       };
       return next();
-    } catch {
+    } catch (err: any) {
+      if (process.env.NODE_ENV !== 'test') {
+        console.warn('[authMiddleware] verifyIdToken failed:', err?.code || err?.message || err);
+      }
       return res.status(401).json({ error: 'Invalid or expired authentication session.' });
     }
   }

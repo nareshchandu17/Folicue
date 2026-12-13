@@ -54,6 +54,12 @@ const getFirebaseAdmin = () => {
         'base64'
       ).toString('utf8');
       const serviceAccount = JSON.parse(serviceAccountJson);
+      const clientProjectId = process.env.VITE_FIREBASE_PROJECT_ID || firestoreConfig?.projectId;
+      if (clientProjectId && serviceAccount.project_id && clientProjectId !== serviceAccount.project_id) {
+        console.error(
+          `[firebase-admin] Project mismatch: FIREBASE_SERVICE_ACCOUNT_BASE64 is for "${serviceAccount.project_id}" while VITE_FIREBASE_PROJECT_ID is "${clientProjectId}". Firebase ID token verification will reject client tokens with 401.`
+        );
+      }
       app = initializeApp({
         credential: cert(serviceAccount),
         storageBucket: serviceAccount.project_id ? `${serviceAccount.project_id}.appspot.com` : storageBucket,
