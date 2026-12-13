@@ -341,15 +341,15 @@ function MagneticControl({
   onClick,
   ...props
 }: {
-  as?: string;
+  as?: React.ElementType;
   className?: string;
   children?: React.ReactNode;
   onClick?: (...args: any[]) => void;
   [key: string]: any;
 }) {
-  const ref = useRef(null);
+  const ref = useRef<any>(null);
 
-  const handleMouseMove = (e) => {
+  const handleMouseMove = (e: React.MouseEvent) => {
     if (!ref.current || !window.matchMedia('(pointer: fine)').matches) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const r = ref.current.getBoundingClientRect();
@@ -2736,12 +2736,12 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
               <div
                 ref={compareStageRef}
                 onMouseDown={(e) => {
-                  if (e.target.closest('button')) return;
+                  if ((e.target as HTMLElement | null)?.closest('button')) return;
                   isDraggingRef.current = true;
                   updateSlider(e.clientX);
                 }}
                 onTouchStart={(e) => {
-                  if (e.target.closest('button')) return;
+                  if ((e.target as HTMLElement | null)?.closest('button')) return;
                   isDraggingRef.current = true;
                   if (e.touches[0]) updateSlider(e.touches[0].clientX);
                 }}

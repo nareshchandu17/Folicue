@@ -566,7 +566,7 @@ export const CareCalendar: React.FC = () => {
                   <span className="text-[10px] font-medium text-[#5A6D57]">Synced with My Garden & Guide</span>
                 </div>
                 {flatCloudReminders.map(({ plant, rem }) => {
-                  const due = rem.nextDue?.toDate ? rem.nextDue.toDate() : new Date(rem.nextDue);
+                  const due = rem.dueDate?.toDate ? rem.dueDate.toDate() : new Date(rem.dueDate);
                   return (
                     <div
                       key={rem.id}

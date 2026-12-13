@@ -995,17 +995,17 @@ export const RemindersView: React.FC = () => {
                           key={plant.id}
                           type="button"
                           onClick={() => {
-                            setPlantName(plant.name || plant.commonName);
+                            setPlantName(plant.name);
                             setSelectedPlantId(plant.id || '');
                           }}
                           className={`px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                            plantName === (plant.name || plant.commonName)
+                            plantName === plant.name
                               ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
                               : 'bg-[#071610] border-emerald-500/20 text-slate-300 hover:border-emerald-500/40 hover:text-white'
                           }`}
                         >
                           <Leaf className="w-3 h-3 text-emerald-400" />
-                          <span>{plant.name || plant.commonName}</span>
+                          <span>{plant.name}</span>
                         </button>
                       ))}
                     </div>
