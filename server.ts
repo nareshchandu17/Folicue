@@ -25,6 +25,7 @@ import {
   serverChatWithGardeningExpertStream
 } from './src/server/geminiService';
 import { authenticateUser, type AuthenticatedUser } from './src/server/authMiddleware';
+import { rateLimitMutation } from './src/server/rateLimiter';
 import { communityRouter } from './src/server/communityRoutes';
 
 // Extend Express Request interface for raw body and auth user
@@ -37,9 +38,8 @@ declare global {
   }
 }
 
-async function startServer() {
+function createApp() {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
 
   // JSON middleware with raw buffer capture for webhook HMAC verification
   app.use(express.json({
@@ -114,6 +114,13 @@ messaging.onBackgroundMessage((payload) => {
   // ==========================================
   // Server-Side Gemini Intelligence Endpoints
   // ==========================================
+  const geminiRateLimiter = rateLimitMutation({
+    scope: 'gemini',
+    maxRequests: Number(process.env.GEMINI_RATE_LIMIT_MAX || 20),
+    windowMs: 60 * 1000,
+  });
+
+  app.use('/api/gemini', authenticateUser, geminiRateLimiter);
 
   app.post('/api/gemini/analyze', async (req, res) => {
     try {
@@ -469,6 +476,13 @@ messaging.onBackgroundMessage((payload) => {
     });
   }
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
+  const PORT = Number(process.env.PORT) || 3000;
+
   // Vite development middleware or static production serving
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -499,4 +513,4 @@ if (process.env.NODE_ENV !== 'test') {
   });
 }
 
-export { startServer };
+export { createApp, startServer };

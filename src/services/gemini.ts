@@ -1,3 +1,21 @@
+import { auth } from './firebase';
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const user = auth?.currentUser;
+  if (user) {
+    try {
+      const token = await user.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Leave unauthenticated; server will fail closed with 401
+    }
+  }
+  return headers;
+}
+
 export interface PlantAnalysis {
   name: string;
   scientificName: string;
@@ -31,7 +49,7 @@ export interface DiseaseDiagnosis {
 export async function generateSpeech(text: string): Promise<string> {
   const response = await fetch('/api/gemini/speech', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({ text }),
   });
 
@@ -47,7 +65,7 @@ export async function generateSpeech(text: string): Promise<string> {
 export async function transcribeAudio(base64Audio: string, mimeType: string = "audio/webm"): Promise<string> {
   const response = await fetch('/api/gemini/transcribe', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({ audio: base64Audio, mimeType }),
   });
 
@@ -63,7 +81,7 @@ export async function transcribeAudio(base64Audio: string, mimeType: string = "a
 export async function diagnosePlantDisease(base64Image: string): Promise<DiseaseDiagnosis> {
   const response = await fetch('/api/gemini/diagnose', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({ image: base64Image }),
   });
 
@@ -78,7 +96,7 @@ export async function diagnosePlantDisease(base64Image: string): Promise<Disease
 export async function analyzePlantImage(base64Image: string): Promise<PlantAnalysis> {
   const response = await fetch('/api/gemini/analyze', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({ image: base64Image }),
   });
 
@@ -94,7 +112,7 @@ export async function generateThreadTitle(message: string, base64Image?: string)
   try {
     const response = await fetch('/api/gemini/title', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await getAuthHeaders(),
       body: JSON.stringify({ message, image: base64Image }),
     });
 
@@ -119,7 +137,7 @@ export async function* chatWithGardeningExpert(
 ): AsyncGenerator<{ text: string }> {
   const response = await fetch('/api/gemini/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({
       message,
       history,

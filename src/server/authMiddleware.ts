@@ -69,9 +69,9 @@ export async function resolveAuthoritativeRole(
 
 /**
  * Express middleware that verifies Firebase ID tokens via Firebase Admin SDK.
- * Fails closed (503) in production or when Admin Auth is unavailable.
- * Only permits explicit dev/test fallback when NODE_ENV !== 'production' AND
- * ALLOW_INSECURE_DEV_AUTH === 'true'.
+ * Fails closed (503) whenever Admin Auth is unavailable in development or production.
+ * Only permits explicit test-only mock bypass when NODE_ENV === 'test' AND
+ * ALLOW_TEST_AUTH_BYPASS === 'true' with a `test_` prefixed token.
  */
 export async function authenticateUser(
   req: express.Request,
@@ -87,8 +87,6 @@ export async function authenticateUser(
   if (!token) {
     return res.status(401).json({ error: 'Empty authentication token provided.' });
   }
-
-  const isProduction = process.env.NODE_ENV === 'production';
 
   if (firebaseAdmin?.adminAuth) {
     try {
@@ -114,24 +112,25 @@ export async function authenticateUser(
     }
   }
 
-  // Fail closed in production or whenever insecure dev auth is not explicitly opted into
-  if (isProduction || process.env.ALLOW_INSECURE_DEV_AUTH !== 'true') {
-    return res.status(503).json({ error: 'Authentication service unavailable.' });
-  }
-
-  // Explicit non-production dev/test token format: `dev_<uid>`
-  if (token.startsWith('dev_') && token.length > 4) {
+  // Dedicated test-only mock bypass (never enabled in development or production)
+  if (
+    process.env.NODE_ENV === 'test' &&
+    process.env.ALLOW_TEST_AUTH_BYPASS === 'true' &&
+    token.startsWith('test_') &&
+    token.length > 5
+  ) {
     const uid = token.slice(0, 64);
     req.user = {
       uid,
-      email: 'botanist@folicue.ai',
+      email: 'test@folicue.ai',
       emailVerified: true,
       role: 'member',
     };
     return next();
   }
 
-  return res.status(401).json({ error: 'Invalid authentication credentials.' });
+  // Fail closed when Firebase Admin Auth is unavailable
+  return res.status(503).json({ error: 'Authentication service unavailable' });
 }
 
 export function requireVerifiedEmail(
