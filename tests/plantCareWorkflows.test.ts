@@ -1,4 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../src/services/firebase', () => ({
+  app: null,
+  db: null,
+  auth: null,
+  storage: null,
+  googleProvider: null,
+}));
+
+vi.mock('../src/services/googleCalendar', () => ({}));
+
 import {
   PLANT_SPECIES_GUIDES,
   TROUBLESHOOTING_FLOWS,
