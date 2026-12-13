@@ -1,5 +1,6 @@
 # Folicue — The AI-Powered Plant Intelligence Platform
 
+[![CI](https://github.com/nareshchandu17/Folicue/actions/workflows/ci.yml/badge.svg)](https://github.com/nareshchandu17/Folicue/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-6.2-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
@@ -7,15 +8,26 @@
 [![Express](https://img.shields.io/badge/Express-4.21-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com/)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore_%26_Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black)](https://firebase.google.com/)
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.1_Pro_%26_Flash-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
-[![License](https://img.shields.io/badge/License-MIT-blue.style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+
+> **Live Demo:** *Deployment URL coming soon — configure `APP_URL` and add your live Folicue link here.*
 
 Folicue is a full-stack, enterprise-grade botanical intelligence platform designed to bridge plant science with artificial intelligence. By integrating multimodal Google Gemini models (`gemini-3-flash-preview`, `gemini-3.1-pro-preview`, and `gemini-3.1-flash-tts-preview`) with real-time weather analytics and longitudinal health tracking, Folicue provides instant species identification, pathological leaf diagnosis, conversational AI guidance ("Sage"), localized watering orchestration, and cross-device synchronization via Cloud Firestore.
 
 ---
 
+## 🛡️ Engineering & Security Highlights
+
+- **Server-Authoritative Payments (`src/server/paymentService.ts`):** Anti-tamper `CANONICAL_PLANS` pricing lookup, Zod request validation, Razorpay webhook `crypto` HMAC-SHA256 signature verification, and idempotency protection.
+- **Fail-Closed Auth & Quota Protection (`server.ts`):** Firebase Admin JWT verification with fail-closed `503` behavior when Admin Auth is unavailable, per-user sliding-window rate limiting on all `/api/gemini/*` endpoints (`429` + `Retry-After`), and server-side API key isolation with SSE streaming.
+- **Database Security (`firestore.rules`):** Default-deny access model with strict schema validation and role-based moderation checks.
+- **Automated Test Coverage:** **49 passing Vitest tests** (excluding 26 Firestore emulator-gated tests) across `tests/payments.test.ts` (14), `tests/plantCareGuide.test.ts` (20), `tests/security.test.ts` (5), `tests/fertilizerCalculator.test.ts` (6), `tests/plantCareWorkflows.test.ts` (3), and `tests/community/backend.integration.test.ts` (1).
+
+---
+
 ## 📸 Hero Demo & Gallery
 
-The platform features an ultra-modern, glassmorphism UI designed for high visual contrast and dark-mode comfort. Below is an overview of the live application interface:
+> **Note:** The gallery screenshots below are from an earlier Floravia dark-mode build and are queued to be swapped with updated Folicue light-theme captures.
 
 ### Interface Overview
 
@@ -400,7 +412,7 @@ Folicue leverages Google's flagship Gemini models via the official `@google/gena
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-username/folicue.git
+   git clone https://github.com/nareshchandu17/Folicue.git
    cd folicue
    ```
 
