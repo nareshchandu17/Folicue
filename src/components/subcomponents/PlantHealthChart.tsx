@@ -31,14 +31,14 @@ export const PlantHealthChart: React.FC<PlantHealthChartProps> = ({ healthHistor
           <CartesianGrid strokeDasharray="3 3" stroke="#E8EFEC" vertical={false} />
           <XAxis 
             dataKey="date" 
-            stroke="#90A38A" 
+            stroke="#4B5E52" 
             fontSize={10} 
             tickLine={false} 
             axisLine={false}
           />
           <YAxis 
             domain={[0, 100]} 
-            stroke="#90A38A" 
+            stroke="#4B5E52" 
             fontSize={10} 
             tickLine={false} 
             axisLine={false} 

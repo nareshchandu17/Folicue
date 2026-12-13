@@ -190,5 +190,46 @@ describe('Plant Care Guide Data & Local Search Engine', () => {
       const results = searchPlantCareContent('xyznonexistentplantquery999');
       expect(results).toEqual([]);
     });
+
+    it('finds plants by synonyms and everyday symptoms', () => {
+      const sansevieria = searchPlantCareContent('Sansevieria');
+      expect(sansevieria.some(r => r.type === 'plant' && r.id === 'snake_plant')).toBe(true);
+
+      const flf = searchPlantCareContent('FLF');
+      expect(flf.some(r => r.type === 'plant' && r.id === 'fiddle_leaf_fig')).toBe(true);
+
+      const mushy = searchPlantCareContent('mushy tubers');
+      expect(mushy.some(r => r.type === 'plant' && r.id === 'zz_plant')).toBe(true);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 5. Traceable Editorial Metadata & Non-Static Watering
+  // -------------------------------------------------------------
+  describe('5. Botanical Trust, Source Traceability & Moisture Checks', () => {
+    it('attaches editorial source metadata to all species, problem, and topic guides', () => {
+      for (const plant of PLANT_SPECIES_GUIDES) {
+        expect(plant.editorialMeta.sourceTitle).toBeTruthy();
+        expect(plant.editorialMeta.sourceUrl).toMatch(/^https:\/\//);
+        expect(plant.editorialMeta.contentVersion).toBeTruthy();
+        expect(plant.editorialMeta.lastReviewed).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(plant.toxicity.sourceUrl).toMatch(/^https:\/\//);
+        expect(plant.toxicity.disclaimer).toBeTruthy();
+      }
+      for (const prob of PLANT_PROBLEM_GUIDES) {
+        expect(prob.editorialMeta.sourceUrl).toMatch(/^https:\/\//);
+      }
+      for (const topic of CARE_TOPIC_GUIDES) {
+        expect(topic.editorialMeta.sourceUrl).toMatch(/^https:\/\//);
+      }
+    });
+
+    it('provides estimated watering ranges, physical moisture checks, and species exceptions', () => {
+      for (const plant of PLANT_SPECIES_GUIDES) {
+        expect(plant.wateringGuidance.estimatedRange.toLowerCase()).toContain('estimated range');
+        expect(plant.wateringGuidance.moistureCheck.length).toBeGreaterThan(15);
+        expect(plant.wateringGuidance.exceptions.length).toBeGreaterThanOrEqual(2);
+      }
+    });
   });
 });

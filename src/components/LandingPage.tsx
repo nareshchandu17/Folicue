@@ -1404,7 +1404,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
     if (severity === 'Moderate' || severity === 'High' || severity === 'Critical') {
       return { badge: 'bg-[#FFFCE0] text-[#94752D]', dot: 'bg-[#94752D]' };
     }
-    return { badge: 'bg-[#E9E9E9] text-[#202B26]', dot: 'bg-[#90A38A]' };
+    return { badge: 'bg-[#E9E9E9] text-[#202B26]', dot: 'bg-[#4B5E52]' };
   };
 
   const severityStyles = getSeverityStyles(report?.severity || 'Undetermined');
@@ -1734,23 +1734,11 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
             onClick={(e) => scrollToSection(e, 'hero')}
             className="inline-flex items-center gap-2.5 group shrink-0"
           >
-            <span className="w-9 h-9 rounded-full bg-[#2C4718] text-[#E2FECE] flex items-center justify-center transition-transform duration-500 group-hover:rotate-12">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                className="w-4 h-4"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-              </svg>
-            </span>
-            <span className="font-display font-semibold text-[18px] tracking-[-0.02em] text-[#202B26]">
-              Folicue
-            </span>
+            <img
+              src="/logo-dark.svg"
+              alt="Folicue"
+              className="h-8 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+            />
           </a>
 
           {/* Desktop Center Nav with Sliding Pill Indicator */}
@@ -1952,19 +1940,19 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   <span className="block font-display text-[22px] font-semibold text-[#2C4718]">
                     12,000+
                   </span>
-                  <span className="block text-[12px] text-[#90A38A] mt-0.5">Species profiles</span>
+                  <span className="block text-[12px] text-[#4B5E52] mt-0.5">Species profiles</span>
                 </div>
                 <div>
                   <span className="block font-display text-[22px] font-semibold text-[#2C4718]">
                     &lt; 5 sec
                   </span>
-                  <span className="block text-[12px] text-[#90A38A] mt-0.5">Optical analysis</span>
+                  <span className="block text-[12px] text-[#4B5E52] mt-0.5">Optical analysis</span>
                 </div>
                 <div>
                   <span className="block font-display text-[22px] font-semibold text-[#2C4718]">
                     Evidence
                   </span>
-                  <span className="block text-[12px] text-[#90A38A] mt-0.5">Honest AI scoring</span>
+                  <span className="block text-[12px] text-[#4B5E52] mt-0.5">Honest AI scoring</span>
                 </div>
               </div>
             </div>
@@ -2074,7 +2062,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                 Subtle signals caught before they spread.
               </h2>
             </div>
-            <p className="text-[14.5px] text-[#90A38A] max-w-xs">
+            <p className="text-[14.5px] text-[#4B5E52] max-w-xs">
               Scroll to explore the four primary stress patterns our vision engine inspects on every
               upload.
             </p>
@@ -2163,7 +2151,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                     <span className="absolute -left-[31px] sm:-left-[43px] top-1 w-5 h-5 rounded-full bg-[#2C4718] text-[#E2FECE] text-[10px] font-bold flex items-center justify-center ring-4 ring-[#EBF7F6]">
                       {step.num}
                     </span>
-                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#90A38A]">
+                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#4B5E52]">
                       {step.eyebrow}
                     </span>
                     <h3 className="font-display text-[22px] font-medium text-[#202B26] mt-1">
@@ -2286,7 +2274,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                       <p className="font-display text-[18px] font-medium text-[#202B26]">
                         Drop your plant photo here
                       </p>
-                      <p className="text-[13px] text-[#90A38A]">
+                      <p className="text-[13px] text-[#4B5E52]">
                         JPG, PNG, or WEBP up to 10 MB • Natural daylight works best
                       </p>
                     </div>
@@ -2346,7 +2334,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                         <p className="text-[14px] font-semibold text-[#202B26] truncate">
                           {fileName}
                         </p>
-                        <p className="text-[12px] text-[#90A38A]">{fileMeta}</p>
+                        <p className="text-[12px] text-[#4B5E52]">{fileMeta}</p>
                       </div>
                       <button
                         type="button"
@@ -2375,7 +2363,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   value={contextNotes}
                   onChange={(e) => setContextNotes(e.target.value)}
                   placeholder="e.g., Indoor Monstera, watered twice a week near east window..."
-                  className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 text-[13.5px] text-[#202B26] placeholder:text-[#90A38A] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
+                  className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 text-[13.5px] text-[#202B26] placeholder:text-[#4B5E52] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
                 />
               </div>
 
@@ -2403,7 +2391,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
 
               {/* Instant Sample Specimens */}
               <div className="pt-2">
-                <span className="block text-[11.5px] font-semibold uppercase tracking-[0.1em] text-[#90A38A] mb-2.5">
+                <span className="block text-[11.5px] font-semibold uppercase tracking-[0.1em] text-[#4B5E52] mb-2.5">
                   Or test with a sample specimen
                 </span>
                 <div className="grid grid-cols-3 gap-2.5">
@@ -2479,7 +2467,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   <div className="report-block flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E8EFEC]">
                     <div className="flex items-center gap-2.5">
                       <span className={`w-2.5 h-2.5 rounded-full ${severityStyles.dot}`} />
-                      <span className="text-[12.5px] font-semibold text-[#90A38A]">
+                      <span className="text-[12.5px] font-semibold text-[#4B5E52]">
                         Report #{reportId}
                       </span>
                       <span className="text-[#E8EFEC]">&bull;</span>
@@ -2510,7 +2498,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   {/* Species + Severity Header */}
                   <div className="report-block flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
-                      <span className="text-[12.5px] italic text-[#90A38A]">
+                      <span className="text-[12.5px] italic text-[#4B5E52]">
                         {report.scientificName || 'Species Unconfirmed'}
                       </span>
                       <h3 className="font-display text-[28px] font-medium text-[#202B26] leading-tight">
@@ -2521,7 +2509,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                       </p>
                     </div>
                     <div className="sm:text-right shrink-0">
-                      <span className="block text-[11px] uppercase tracking-wider font-semibold text-[#90A38A]">
+                      <span className="block text-[11px] uppercase tracking-wider font-semibold text-[#4B5E52]">
                         Severity Level
                       </span>
                       <span
@@ -2641,7 +2629,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                       <div className="acc-body">
                         <div className="acc-inner px-5 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <span className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#90A38A] mb-2">
+                            <span className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#4B5E52] mb-2">
                               Symptoms
                             </span>
                             <ul className="space-y-1.5 text-[13.5px] text-[#202B26]/80">
@@ -2657,7 +2645,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                             </ul>
                           </div>
                           <div>
-                            <span className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#90A38A] mb-2">
+                            <span className="block text-[11.5px] font-semibold uppercase tracking-wider text-[#4B5E52] mb-2">
                               Likely Causes
                             </span>
                             <ul className="space-y-1.5 text-[13.5px] text-[#202B26]/80">
@@ -2723,7 +2711,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                     </div>
                   </div>
 
-                  <p className="report-block text-[11.5px] text-[#90A38A] pt-2 border-t border-[#E8EFEC]">
+                  <p className="report-block text-[11.5px] text-[#4B5E52] pt-2 border-t border-[#E8EFEC]">
                     AI visual assessments are informational guidance based on visible foliage
                     evidence and are not a substitute for laboratory plant pathology testing.
                   </p>
@@ -2899,7 +2887,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
 
               <div className="grid grid-cols-2 gap-3.5 pt-2">
                 <div className="bg-[#FEFEFE] border border-[#E8EFEC] rounded-[20px] p-4 shadow-soft">
-                  <span className="block text-[11px] uppercase tracking-wider font-semibold text-[#90A38A]">
+                  <span className="block text-[11px] uppercase tracking-wider font-semibold text-[#4B5E52]">
                     Target Cue
                   </span>
                   <span className="block font-display text-[17px] font-semibold text-[#2C4718] mt-1">
@@ -2965,7 +2953,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
 
               {/* Interactive Category Filter Pills */}
               <div className="pt-1">
-                <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#90A38A] mb-2.5">
+                <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[#4B5E52] mb-2.5">
                   Filter by topic
                 </span>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="FAQ topic filters">
@@ -3025,7 +3013,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
 
             {/* Right Interactive Architectural Index */}
             <div className="lg:col-span-8 space-y-3.5 reveal-up">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E8EFEC] text-[12px] font-medium text-[#90A38A]">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E8EFEC] text-[12px] font-medium text-[#4B5E52]">
                 <span>Frequently Asked Questions</span>
                 <span>
                   Showing 0{visibleFaqs.length} of 0{FAQ_ITEMS.length}
@@ -3048,7 +3036,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                       className="w-full p-5 sm:p-6 flex items-center justify-between gap-4 text-left group"
                     >
                       <div className="flex items-start sm:items-center gap-4 min-w-0">
-                        <span className="faq-num font-display text-[13px] font-semibold text-[#90A38A] tracking-wider shrink-0 pt-0.5 sm:pt-0">
+                        <span className="faq-num font-display text-[13px] font-semibold text-[#4B5E52] tracking-wider shrink-0 pt-0.5 sm:pt-0">
                           {faq.num}
                         </span>
                         <div className="min-w-0">
@@ -3226,7 +3214,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                       <span className="block text-[12.5px] font-semibold text-[#202B26]">
                         Recovery Ready
                       </span>
-                      <span className="block text-[11.5px] text-[#90A38A] mt-0.5">
+                      <span className="block text-[11.5px] text-[#4B5E52] mt-0.5">
                         Species + Care Dossier
                       </span>
                     </div>
@@ -3244,30 +3232,16 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                 <a
                   href="#hero"
                   onClick={(e) => scrollToSection(e, 'hero')}
-                  className="inline-flex items-center gap-3 group"
+                  className="inline-flex flex-col items-start gap-1.5 group"
                 >
-                  <span className="w-11 h-11 rounded-full bg-[#2C4718] text-[#E2FECE] flex items-center justify-center transition-transform duration-500 group-hover:rotate-12">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      className="w-5 h-5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-                    </svg>
+                  <img
+                    src="/logo-dark.svg"
+                    alt="Folicue"
+                    className="h-8 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                  />
+                  <span className="block text-[11px] uppercase tracking-[0.14em] text-[#4B5E52] font-medium">
+                    Botanical AI Studio
                   </span>
-                  <div>
-                    <span className="block font-display font-semibold text-[20px] tracking-[-0.02em] text-[#202B26] leading-none">
-                      Folicue
-                    </span>
-                    <span className="block text-[11px] uppercase tracking-[0.14em] text-[#90A38A] font-medium mt-1">
-                      Botanical AI Studio
-                    </span>
-                  </div>
                 </a>
 
                 <p className="text-[14.5px] text-[#202B26]/70 leading-[1.7] max-w-sm">
@@ -3280,7 +3254,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                     <span className="w-2 h-2 rounded-full bg-[#327A49] animate-pulse" />
                     <span>Gemini Vision Online</span>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 bg-[#FEFEFE]/70 border border-[#E8EFEC] px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[#90A38A]">
+                  <span className="inline-flex items-center gap-1.5 bg-[#FEFEFE]/70 border border-[#E8EFEC] px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[#4B5E52]">
                     Crafted for living spaces
                   </span>
                 </div>
@@ -3289,7 +3263,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
               {/* Navigation Columns */}
               <div className="lg:col-span-3 grid grid-cols-2 gap-8">
                 <div className="space-y-3.5">
-                  <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#90A38A]">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4B5E52]">
                     Platform
                   </span>
                   <ul className="space-y-2.5 text-[14px] text-[#202B26]/85">
@@ -3333,7 +3307,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                 </div>
 
                 <div className="space-y-3.5">
-                  <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#90A38A]">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4B5E52]">
                     Botanical Care
                   </span>
                   <ul className="space-y-2.5 text-[14px] text-[#202B26]/85">
@@ -3383,7 +3357,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#2C4718] bg-[#E2FECE] px-3 py-1 rounded-full">
                     Monthly Dispatch
                   </span>
-                  <span className="text-[11.5px] text-[#90A38A]">Zero spam</span>
+                  <span className="text-[11.5px] text-[#4B5E52]">Zero spam</span>
                 </div>
                 <h3 className="font-display text-[19px] font-medium text-[#202B26] tracking-tight">
                   Seasonal Care Notes
@@ -3399,7 +3373,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                     value={newsletterEmail}
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     placeholder="you@garden.com"
-                    className="flex-1 bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-4 py-2.5 text-[13.5px] text-[#202B26] placeholder:text-[#90A38A] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
+                    className="flex-1 bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-4 py-2.5 text-[13.5px] text-[#202B26] placeholder:text-[#4B5E52] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
                   />
                   <MagneticControl
                     as="button"
@@ -3418,7 +3392,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
             </div>
 
             {/* Middle Utility Bar */}
-            <div className="py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#90A38A]">
+            <div className="py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#4B5E52]">
               <span>&copy; 2026 Folicue Botanical Intelligence. All rights reserved.</span>
               <div className="flex items-center gap-6">
                 <a
@@ -3588,7 +3562,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                     value={signInName}
                     onChange={(e) => setSignInName(e.target.value)}
                     placeholder="Alex Gardener"
-                    className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 text-[14px] text-[#202B26] placeholder:text-[#90A38A] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
+                    className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 text-[14px] text-[#202B26] placeholder:text-[#4B5E52] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
                   />
                 </div>
               )}
@@ -3607,7 +3581,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   value={signInEmail}
                   onChange={(e) => setSignInEmail(e.target.value)}
                   placeholder="you@garden.com"
-                  className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 text-[14px] text-[#202B26] placeholder:text-[#90A38A] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
+                  className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 text-[14px] text-[#202B26] placeholder:text-[#4B5E52] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
                 />
               </div>
 
@@ -3642,7 +3616,7 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                       value={signInPassword}
                       onChange={(e) => setSignInPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 pr-16 text-[14px] text-[#202B26] placeholder:text-[#90A38A] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
+                      className="w-full bg-[#F5F9F9] border border-[#E8EFEC] rounded-full px-5 py-3 pr-16 text-[14px] text-[#202B26] placeholder:text-[#4B5E52] focus:outline-none focus:border-[#2C4718] focus:bg-[#FEFEFE] transition-colors"
                     />
                     <button
                       type="button"

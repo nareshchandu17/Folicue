@@ -88,7 +88,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { isPro, subscription } = useSubscription();
   const { remaining, limit } = useScanQuota();
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [user?.photoURL]);
 
   const activePlan = isPro ? (subscription?.planName || 'Folicue Pro') : null;
 
@@ -131,19 +136,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => setActiveTab('home')}
           title={isCollapsed ? 'Folicue — Overview' : undefined}
-          className={`flex items-center gap-3 cursor-pointer group text-left ${
+          className={`flex items-center cursor-pointer group text-left ${
             isCollapsed ? 'justify-center' : 'flex-1 min-w-0'
           }`}
         >
-          <div className="w-9 h-9 rounded-xl bg-[#EBF5EE] border border-[#DDEBE2] flex items-center justify-center text-[#1B4332] group-hover:bg-[#E2EFE6] transition-colors shrink-0">
-            <Leaf className="w-[18px] h-[18px]" strokeWidth={1.75} />
-          </div>
-          {!isCollapsed && (
+          {isCollapsed ? (
+            <div className="w-9 h-9 rounded-xl bg-[#EBF5EE] border border-[#DDEBE2] flex items-center justify-center group-hover:bg-[#E2EFE6] transition-colors shrink-0">
+              <img
+                src="/extras/symbol-color.svg"
+                alt="Folicue"
+                className="w-5 h-5 object-contain"
+              />
+            </div>
+          ) : (
             <div className="min-w-0">
-              <h1 className="text-[16px] font-semibold tracking-tight text-[#1B4332] truncate leading-tight">
-                Folicue
-              </h1>
-              <p className="text-[11px] text-[#7A8F82] font-normal truncate mt-0.5">
+              <img
+                src="/logo-dark.svg"
+                alt="Folicue"
+                className="h-7 w-auto object-contain"
+              />
+              <p className="text-[11px] text-[#7A8F82] font-normal truncate mt-1">
                 Your plant-care companion
               </p>
             </div>
@@ -268,14 +280,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
               <div className="relative shrink-0">
-                <img
-                  src={
-                    user?.photoURL ||
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'
-                  }
-                  alt="User avatar"
-                  className="w-8 h-8 rounded-full object-cover border border-[#E8EFEC]"
-                />
+                {!avatarError && user?.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'User avatar'}
+                    onError={() => setAvatarError(true)}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-full object-cover border border-[#E8EFEC]"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-[#EBF5EE] text-[#1B4332] border border-[#D4E8DA] flex items-center justify-center text-xs font-bold">
+                    {(user?.displayName || user?.email || 'G').charAt(0).toUpperCase()}
+                  </div>
+                )}
                 {user && !isEmailVerified && (
                   <span
                     className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-[#FEFEFE]"

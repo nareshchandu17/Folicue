@@ -1,41 +1,49 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Calculator, 
-  FlaskConical, 
-  Sprout, 
-  Droplets, 
-  Calendar, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Info, 
-  Copy, 
-  Check, 
-  Sparkles, 
-  ShieldAlert, 
-  Scale, 
-  Sun, 
-  RotateCcw, 
-  Leaf, 
-  ArrowRight,
-  Sliders,
-  Flame,
-  Award
+import {
+  Calculator,
+  FlaskConical,
+  Sprout,
+  Droplets,
+  Calendar,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  Copy,
+  Check,
+  Sparkles,
+  ShieldAlert,
+  Scale,
+  Leaf
 } from 'lucide-react';
 import { DashboardPlant } from '../types/botanical';
+import {
+  calculateLabelBasedFertilizer,
+  FormulationType,
+  GrowthStageId,
+  LabelAmountUnit,
+  VolumeUnit,
+  FeedTolerance
+} from '../utils/fertilizerMath';
 
-export type GrowthStageId = 'seedling' | 'vegetative' | 'budding' | 'fruiting' | 'mature' | 'dormant';
-export type FormulationType = 'liquid' | 'powder' | 'organic_fish_kelp' | 'slow_release_granules' | 'compost_tea';
+export type { GrowthStageId, FormulationType };
 export type PotSizeCategory = 'small' | 'medium' | 'large' | 'xlarge' | 'garden_bed';
 
 export interface PlantSpeciesRule {
   id: string;
   name: string;
   scientificName: string;
-  category: 'Tropical Foliage' | 'Succulents & Cacti' | 'Flowering & Roses' | 'Orchids' | 'Vegetables & Crops' | 'Herbs' | 'Trees & Citrus' | 'Carnivorous';
+  category:
+    | 'Tropical Foliage'
+    | 'Succulents & Cacti'
+    | 'Flowering & Roses'
+    | 'Orchids'
+    | 'Vegetables & Crops'
+    | 'Herbs'
+    | 'Trees & Citrus'
+    | 'Carnivorous';
   baseNPK: string;
   baseIntervalDays: number;
-  feedTolerance: 'low' | 'moderate' | 'high' | 'zero';
+  feedTolerance: FeedTolerance;
   specialNotes: string;
   foliarSafe: boolean;
   defaultPotSize: PotSizeCategory;
@@ -50,7 +58,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '20-20-20 or 3-1-2',
     baseIntervalDays: 21,
     feedTolerance: 'moderate',
-    specialNotes: 'Thrives with balanced nitrogen during spring and summer. Aerial roots absorb diluted kelp mist.',
+    specialNotes: 'Responds well to diluted balanced feed during active spring/summer growth. Pause in winter dormancy.',
     foliarSafe: true,
     defaultPotSize: 'large'
   },
@@ -62,7 +70,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '3-1-2 (High Nitrogen)',
     baseIntervalDays: 28,
     feedTolerance: 'moderate',
-    specialNotes: 'Requires regular nitrogen for glossy canopy spread. Flush pot with clear water quarterly.',
+    specialNotes: 'Use diluted feed during active growth and flush pot with clear water periodically to avoid salt buildup.',
     foliarSafe: false,
     defaultPotSize: 'large'
   },
@@ -74,7 +82,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '20-20-20',
     baseIntervalDays: 28,
     feedTolerance: 'moderate',
-    specialNotes: 'Low-maintenance feeder. Reduce dosage if variegation fades or leaves develop brown tips.',
+    specialNotes: 'Light feeder. Reduce dilution strength if leaf tips brown.',
     foliarSafe: true,
     defaultPotSize: 'medium'
   },
@@ -86,7 +94,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '10-10-10 or 8-8-8',
     baseIntervalDays: 60,
     feedTolerance: 'low',
-    specialNotes: 'Extremely prone to root burn. Feed maximum 2–3 times per year during warm seasons only.',
+    specialNotes: 'Prone to root burn from excess salts. Feed sparingly (2–3 times during warm growing months only).',
     foliarSafe: false,
     defaultPotSize: 'medium'
   },
@@ -98,7 +106,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '20-20-20 or 15-30-15',
     baseIntervalDays: 35,
     feedTolerance: 'low',
-    specialNotes: 'Sensitive to chemical salts. Use organic amino feeds and dilute to 1/4 strength to prevent black leaf tips.',
+    specialNotes: 'Sensitive to mineral salts. Dilute to 25% of label strength to prevent black/brown leaf tips.',
     foliarSafe: false,
     defaultPotSize: 'medium'
   },
@@ -110,7 +118,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '20-20-20 (Urea-Free)',
     baseIntervalDays: 14,
     feedTolerance: 'low',
-    specialNotes: 'Practice "weakly, weekly" routine (1/4 strength). Never fertilize dry bark; soak root media in water first.',
+    specialNotes: 'Dilute to 25% of label rate. Always wet bark media with plain water before applying fertilizer.',
     foliarSafe: false,
     defaultPotSize: 'small'
   },
@@ -122,7 +130,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '2-7-7 or 5-10-10',
     baseIntervalDays: 60,
     feedTolerance: 'low',
-    specialNotes: 'Low nitrogen prevents weak elongated growth. Feed once in spring and once in mid-summer only.',
+    specialNotes: 'Low-nitrogen formulas prevent weak, stretched growth. Feed lightly in spring/summer only.',
     foliarSafe: false,
     defaultPotSize: 'small'
   },
@@ -134,7 +142,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '10-10-10 (Organic)',
     baseIntervalDays: 30,
     feedTolerance: 'low',
-    specialNotes: 'Very sensitive to chlorine and synthetic salt buildup. Dilute to 25% and use distilled or rainwater.',
+    specialNotes: 'Very sensitive to dissolved salts and fluoride. Dilute to 25% with filtered or rainwater.',
     foliarSafe: false,
     defaultPotSize: 'medium'
   },
@@ -146,7 +154,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '10-15-10 or 12-4-8',
     baseIntervalDays: 14,
     feedTolerance: 'high',
-    specialNotes: 'Heavy feeders. High phosphorus promotes continuous bloom flushes. Cease 6 weeks before first frost.',
+    specialNotes: 'Outdoor heavy feeders during bloom cycle. Stop feeding 6 weeks before first frost.',
     foliarSafe: false,
     defaultPotSize: 'garden_bed'
   },
@@ -158,7 +166,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '4-18-38 or 5-10-10',
     baseIntervalDays: 10,
     feedTolerance: 'high',
-    specialNotes: 'Crucial calcium and potassium demand during fruit set to prevent blossom end rot.',
+    specialNotes: 'Higher calcium and potassium demand during fruit set.',
     foliarSafe: true,
     defaultPotSize: 'large'
   },
@@ -170,7 +178,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '3-1-2 or Fish Emulsion 5-1-1',
     baseIntervalDays: 14,
     feedTolerance: 'moderate',
-    specialNotes: 'Gentle feeding produces flavorful aromatic oils without forcing bitter leggy stalks.',
+    specialNotes: 'Gentle feeding supports aromatic leaf production.',
     foliarSafe: true,
     defaultPotSize: 'small'
   },
@@ -182,7 +190,7 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '6-3-3 (with Iron & Zinc)',
     baseIntervalDays: 21,
     feedTolerance: 'high',
-    specialNotes: 'Acid-loving. Acidic micronutrients (chelated iron, zinc, magnesium) prevent leaf yellowing.',
+    specialNotes: 'Acid-loving; micronutrients (iron, zinc, magnesium) help prevent interveinal yellowing.',
     foliarSafe: true,
     defaultPotSize: 'xlarge'
   },
@@ -194,21 +202,9 @@ export const SPECIES_CATALOG: PlantSpeciesRule[] = [
     baseNPK: '0-0-0 (DO NOT FERTILIZE)',
     baseIntervalDays: 999,
     feedTolerance: 'zero',
-    specialNotes: 'CRITICAL: Standard fertilizers will burn and kill carnivorous roots immediately. Nutrients come only from insects.',
+    specialNotes: 'CRITICAL: Standard root fertilizers burn and kill carnivorous roots. Nutrients come from insects.',
     foliarSafe: false,
     defaultPotSize: 'small'
-  },
-  {
-    id: 'general_houseplant',
-    name: 'General Houseplant (Standard)',
-    scientificName: 'Plantae',
-    category: 'Tropical Foliage',
-    baseNPK: '10-10-10 or 20-20-20',
-    baseIntervalDays: 28,
-    feedTolerance: 'moderate',
-    specialNotes: 'Safe all-around feeding formula. Always apply to pre-moistened potting soil.',
-    foliarSafe: true,
-    defaultPotSize: 'medium'
   }
 ];
 
@@ -216,87 +212,79 @@ export const GROWTH_STAGES: {
   id: GrowthStageId;
   label: string;
   subtitle: string;
-  dosageMultiplier: number;
-  intervalMultiplier: number;
+  suggestedStrengthPercent: number;
   npkRecommendation: string;
-  focus: string;
   description: string;
   icon: any;
-  colorClass: string;
 }[] = [
   {
     id: 'seedling',
-    label: 'Seedling / New Rooted Cut',
+    label: 'Seedling / New Cutting',
     subtitle: '0–4 weeks old',
-    dosageMultiplier: 0.25,
-    intervalMultiplier: 1.5,
-    npkRecommendation: '1-1-1 or ultra-diluted Seaweed',
-    focus: 'Root hair establishment & safe acclimation',
-    description: 'Immature root systems are extremely vulnerable to root damage caused by a fertilizer solution that is too strong. Keep concentration below 25% label rate.',
-    icon: Sprout,
-    colorClass: 'emerald'
+    suggestedStrengthPercent: 25,
+    npkRecommendation: 'Dilute to 25% of label rate',
+    description: 'Young roots burn easily; keep dilution very mild.',
+    icon: Sprout
   },
   {
     id: 'vegetative',
-    label: 'Active Vegetative Growth',
-    subtitle: 'Leaf & stem expansion',
-    dosageMultiplier: 1.0,
-    intervalMultiplier: 1.0,
-    npkRecommendation: '3-1-2 or balanced 20-20-20',
-    focus: 'High Nitrogen (N) for lush chlorophyll synthesis',
-    description: 'Peak metabolic demand. Plants consume nitrogen rapidly to build sturdy cell walls, deep green foliage, and new shoots.',
-    icon: Leaf,
-    colorClass: 'emerald'
+    label: 'Active Leaf Growth',
+    subtitle: 'Spring / Summer',
+    suggestedStrengthPercent: 50,
+    npkRecommendation: '50% indoor dilution (100% outdoor)',
+    description: 'Standard active growing phase for indoor foliage.',
+    icon: Leaf
   },
   {
     id: 'budding',
-    label: 'Budding & Flower Spike',
-    subtitle: 'Flower buds forming',
-    dosageMultiplier: 1.0,
-    intervalMultiplier: 0.8,
-    npkRecommendation: '10-30-20 or 10-15-10',
-    focus: 'High Phosphorus (P) for flower development',
-    description: 'Phosphorus directs enzymatic energy into floral bud differentiation, rich petal pigmentation, and extended bloom duration.',
-    icon: Sparkles,
-    colorClass: 'amber'
+    label: 'Budding & Flowering',
+    subtitle: 'Flower spikes forming',
+    suggestedStrengthPercent: 50,
+    npkRecommendation: 'Follow bloom-formula label',
+    description: 'Supports flower development without excess nitrogen.',
+    icon: Sparkles
   },
   {
     id: 'fruiting',
-    label: 'Fruiting & Ripening',
-    subtitle: 'Fruit swelling & maturation',
-    dosageMultiplier: 1.1,
-    intervalMultiplier: 0.8,
-    npkRecommendation: '5-10-15 + Calcium (Ca)',
-    focus: 'High Potassium (K) & Calcium for fruit density',
-    description: 'Potassium governs stomatal conductance and sugar transport into ripening fruit while calcium prevents blossom-end rot.',
-    icon: Award,
-    colorClass: 'orange'
+    label: 'Fruiting & Crops',
+    subtitle: 'Fruit set & ripening',
+    suggestedStrengthPercent: 100,
+    npkRecommendation: 'Full label rate for heavy outdoor crops',
+    description: 'Follow outdoor crop label directions carefully.',
+    icon: Scale
   },
   {
     id: 'mature',
     label: 'Mature Maintenance',
-    subtitle: 'Stable adult size',
-    dosageMultiplier: 0.75,
-    intervalMultiplier: 1.2,
-    npkRecommendation: 'Balanced 10-10-10 or organic compost tea',
-    focus: 'Sustained vitality & mineral balance',
-    description: 'Steady state care. Moderate feeding prevents excessive leggy growth while keeping established foliage dense and vibrant.',
-    icon: Scale,
-    colorClass: 'teal'
+    subtitle: 'Established plant',
+    suggestedStrengthPercent: 50,
+    npkRecommendation: '25%–50% of label rate',
+    description: 'Steady maintenance without forcing weak, leggy growth.',
+    icon: Scale
   },
   {
     id: 'dormant',
     label: 'Dormancy / Winter Rest',
-    subtitle: 'Low light / cool rest',
-    dosageMultiplier: 0.0,
-    intervalMultiplier: 3.0,
-    npkRecommendation: 'None or 0.1x Kelp Tonic',
-    focus: 'Root protection & zero salt accumulation',
-    description: 'Plant metabolism slows drastically in low-light winter. Unused fertilizer salts crystallize in soil, killing fine feeder roots.',
-    icon: AlertTriangle,
-    colorClass: 'slate'
+    subtitle: 'Low light / cool season',
+    suggestedStrengthPercent: 0,
+    npkRecommendation: 'Pause feeding (0%)',
+    description: 'Slowed metabolism means unused salts accumulate and damage roots.',
+    icon: AlertTriangle
   }
 ];
+
+export function matchGardenPlantToSpeciesRule(plant: DashboardPlant): PlantSpeciesRule | null {
+  const name = (plant.name || '').toLowerCase();
+  const sci = (plant.scientificName || '').toLowerCase();
+  return (
+    SPECIES_CATALOG.find(
+      (s) =>
+        (sci && s.scientificName.toLowerCase() === sci) ||
+        name.includes(s.id.replace('_', ' ')) ||
+        s.name.toLowerCase().includes(name)
+    ) || null
+  );
+}
 
 interface FertilizerCalculatorProps {
   gardenPlants?: DashboardPlant[];
@@ -309,264 +297,194 @@ export const FertilizerCalculator: React.FC<FertilizerCalculatorProps> = ({
   onApplySchedule,
   onNavigateToCalendar
 }) => {
-  // Calculator States
-  const [selectedSpeciesId, setSelectedSpeciesId] = useState<string>('monstera');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [growthStage, setGrowthStage] = useState<GrowthStageId>('vegetative');
-  const [formulation, setFormulation] = useState<FormulationType>('liquid');
-  const [potSize, setPotSize] = useState<PotSizeCategory>('large');
-  const [unitSystem, setUnitSystem] = useState<'imperial' | 'metric'>('metric');
-  const [waterBatchVolume, setWaterBatchVolume] = useState<number>(2); // 2 Liters default or 0.5 Gal
-  const [isCopied, setIsCopied] = useState<boolean>(false);
-  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  // Selected species reference ('custom' = no species-specific rule, never silently falls back to Monstera)
+  const [selectedSpeciesId, setSelectedSpeciesId] = useState<string>('custom');
+  const [customPlantLabel, setCustomPlantLabel] = useState<string>('');
+  const [speciesSearch, setSpeciesSearch] = useState<string>('');
 
-  // Filter species
+  // Manufacturer Label Inputs
+  const [formulation, setFormulation] = useState<FormulationType>('liquid');
+  const [labelAmount, setLabelAmount] = useState<number>(5);
+  const [labelUnit, setLabelUnit] = useState<LabelAmountUnit>('ml');
+  const [labelPerVolume, setLabelPerVolume] = useState<number>(1);
+  const [labelPerVolumeUnit, setLabelPerVolumeUnit] = useState<VolumeUnit>('L');
+
+  // Mixing & Dilution Inputs
+  const [strengthPercent, setStrengthPercent] = useState<number>(50);
+  const [batchVolume, setBatchVolume] = useState<number>(2);
+  const [batchVolumeUnit, setBatchVolumeUnit] = useState<VolumeUnit>('L');
+  const [growthStage, setGrowthStage] = useState<GrowthStageId>('vegetative');
+  const [compostTeaPartsWater, setCompostTeaPartsWater] = useState<number>(10);
+  const [potSoilLiters, setPotSoilLiters] = useState<number>(2);
+
+  // Feedback state
+  const [isCopied, setIsCopied] = useState(false);
+  const [scheduleFeedback, setScheduleFeedback] = useState<string | null>(null);
+
   const currentSpecies = useMemo(() => {
-    return SPECIES_CATALOG.find(s => s.id === selectedSpeciesId) || SPECIES_CATALOG[0];
+    if (selectedSpeciesId === 'custom') return null;
+    return SPECIES_CATALOG.find((s) => s.id === selectedSpeciesId) || null;
   }, [selectedSpeciesId]);
 
   const currentStage = useMemo(() => {
-    return GROWTH_STAGES.find(g => g.id === growthStage) || GROWTH_STAGES[1];
+    return GROWTH_STAGES.find((g) => g.id === growthStage) || GROWTH_STAGES[1];
   }, [growthStage]);
 
-  // Synchronize pot size default when species changes if user hasn't explicitly customized
-  const handleSelectSpecies = (species: PlantSpeciesRule) => {
-    setSelectedSpeciesId(species.id);
-    setPotSize(species.defaultPotSize);
+  const handleSelectGardenPlant = (plant: DashboardPlant) => {
+    const matched = matchGardenPlantToSpeciesRule(plant);
+    if (matched) {
+      setSelectedSpeciesId(matched.id);
+      setCustomPlantLabel(plant.nickname || plant.name);
+      if (matched.feedTolerance === 'low') {
+        setStrengthPercent(25);
+      } else if (matched.feedTolerance === 'zero') {
+        setStrengthPercent(0);
+      }
+    } else {
+      // Explicit custom mode — never silently fall back to Monstera
+      setSelectedSpeciesId('custom');
+      setCustomPlantLabel(plant.nickname || plant.name);
+    }
   };
 
-  // Perform botanical dosage calculation
+  const handleFormulationChange = (next: FormulationType) => {
+    setFormulation(next);
+    if (next === 'powder') {
+      setLabelUnit('g');
+    } else if (next === 'slow_release_granules') {
+      setLabelUnit('g');
+      setLabelPerVolume(1);
+    } else if (labelUnit === 'g' || labelUnit === 'oz') {
+      setLabelUnit('ml');
+    }
+  };
+
   const calculationResult = useMemo(() => {
-    const isCarnivorous = currentSpecies.feedTolerance === 'zero';
-    const isDormant = growthStage === 'dormant';
-
-    // Base interval calculation
-    let calculatedIntervalDays = Math.round(currentSpecies.baseIntervalDays * currentStage.intervalMultiplier);
-    if (isCarnivorous) calculatedIntervalDays = 999;
-    if (isDormant) calculatedIntervalDays = 75; // 2.5 months
-
-    // Base strength percent (e.g. 50% strength is standard for houseplants)
-    let strengthPercent = 50;
-    if (currentSpecies.feedTolerance === 'low') strengthPercent = 25;
-    if (currentSpecies.feedTolerance === 'high') strengthPercent = 100;
-    if (isCarnivorous || isDormant) strengthPercent = 0;
-
-    // Apply growth stage dosage multiplier
-    strengthPercent = Math.round(strengthPercent * currentStage.dosageMultiplier);
-
-    // Calculate dosage for formulation per water volume
-    // Metric: ml/L or g/L; Imperial: tsp/Gal or tbsp/Gal
-    let metricRatePerLiter = 2.5; // ml per liter at 100%
-    let imperialRatePerGallon = 1.0; // teaspoon per gallon at 100%
-
-    if (formulation === 'powder') {
-      metricRatePerLiter = 1.5; // grams per liter at 100%
-      imperialRatePerGallon = 0.5; // teaspoon powder per gallon
-    } else if (formulation === 'organic_fish_kelp') {
-      metricRatePerLiter = 5.0; // organic is less concentrated
-      imperialRatePerGallon = 1.0; // 1 tbsp per gallon
-    } else if (formulation === 'slow_release_granules') {
-      metricRatePerLiter = 0; // applied directly to soil
-    }
-
-    // Adjusted dosage based on strength %
-    const metricTotalAmount = Number(((metricRatePerLiter * (strengthPercent / 100)) * waterBatchVolume).toFixed(1));
-    
-    // Imperial conversion for water volume (if waterBatchVolume is in liters or gallons)
-    const effectiveGallons = unitSystem === 'imperial' ? waterBatchVolume : waterBatchVolume * 0.264172;
-    const imperialTsp = Number(((imperialRatePerGallon * (strengthPercent / 100)) * effectiveGallons).toFixed(2));
-
-    // Formulate readable dosage string
-    let dosageHeadline = '';
-    let dosageSubtext = '';
-    let burnRisk: 'safe' | 'caution' | 'dangerous' = 'safe';
-
-    if (isCarnivorous) {
-      dosageHeadline = '0 ml (Do Not Fertilize)';
-      dosageSubtext = 'Carnivorous plants absorb nitrogen from insects. Mineral salts will destroy roots.';
-      burnRisk = 'dangerous';
-    } else if (isDormant) {
-      dosageHeadline = 'Pause Feeding (0 ml)';
-      dosageSubtext = 'Winter dormancy. Water with pure filtered water only until new spring growth emerges.';
-      burnRisk = 'safe';
-    } else if (formulation === 'slow_release_granules') {
-      const potGramRates = {
-        small: '1/2 teaspoon (approx. 2g)',
-        medium: '1 teaspoon (approx. 4g)',
-        large: '1 tablespoon (approx. 12g)',
-        xlarge: '2 tablespoons (approx. 25g)',
-        garden_bed: '1/4 cup per square foot'
-      };
-      dosageHeadline = potGramRates[potSize];
-      dosageSubtext = `Sprinkle evenly over topsoil and work into top 1 inch. Lasts for 90–120 days.`;
-      burnRisk = 'safe';
-    } else {
-      if (unitSystem === 'metric') {
-        const unitLabel = formulation === 'powder' ? 'grams' : 'ml';
-        dosageHeadline = `${metricTotalAmount} ${unitLabel} in ${waterBatchVolume}L water`;
-        dosageSubtext = `Approx. ${(metricTotalAmount / waterBatchVolume).toFixed(1)} ${unitLabel} per 1 Liter of water (${strengthPercent}% strength)`;
-      } else {
-        const tspText = imperialTsp < 0.25 ? '1/8 tsp' : imperialTsp <= 0.35 ? '1/4 tsp' : imperialTsp <= 0.6 ? '1/2 tsp' : `${imperialTsp} tsp`;
-        dosageHeadline = `${tspText} in ${waterBatchVolume} Gallons`;
-        dosageSubtext = `Diluted to ${strengthPercent}% of manufacturer label strength.`;
-      }
-
-      if (strengthPercent > 80 && currentSpecies.feedTolerance === 'low') {
-        burnRisk = 'dangerous';
-      } else if (strengthPercent > 60) {
-        burnRisk = 'caution';
-      }
-    }
-
-    // Upcoming feeding projection dates
-    const today = new Date();
-    const futureCycles: { cycle: number; date: string; stage: string }[] = [];
-    if (!isCarnivorous && !isDormant) {
-      for (let i = 1; i <= 4; i++) {
-        const d = new Date(today);
-        d.setDate(d.getDate() + (calculatedIntervalDays * i));
-        futureCycles.push({
-          cycle: i,
-          date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-          stage: i === 1 ? 'Next Scheduled Dose' : `Cycle #${i}`
-        });
-      }
-    }
-
-    // Recommended Target Electrical Conductivity (EC / PPM) estimate
-    let targetEC = '0.6 – 0.9 mS/cm (300–450 PPM)';
-    if (strengthPercent >= 75) targetEC = '1.2 – 1.6 mS/cm (600–800 PPM)';
-    if (strengthPercent <= 25) targetEC = '0.3 – 0.5 mS/cm (150–250 PPM)';
-    if (isCarnivorous) targetEC = '< 0.05 mS/cm (< 25 PPM Pure Water)';
-
-    return {
+    return calculateLabelBasedFertilizer({
+      formulation,
+      labelAmount,
+      labelUnit,
+      labelPerVolume,
+      labelPerVolumeUnit,
       strengthPercent,
-      intervalDays: calculatedIntervalDays,
-      dosageHeadline,
-      dosageSubtext,
-      targetNPK: currentStage.npkRecommendation,
-      burnRisk,
-      futureCycles,
-      targetEC,
-      isCarnivorous,
-      isDormant
-    };
-  }, [currentSpecies, currentStage, formulation, potSize, unitSystem, waterBatchVolume, growthStage]);
+      batchVolume,
+      batchVolumeUnit,
+      growthStage,
+      feedTolerance: currentSpecies?.feedTolerance,
+      compostTeaPartsWater,
+      potSoilLiters
+    });
+  }, [
+    formulation,
+    labelAmount,
+    labelUnit,
+    labelPerVolume,
+    labelPerVolumeUnit,
+    strengthPercent,
+    batchVolume,
+    batchVolumeUnit,
+    growthStage,
+    currentSpecies,
+    compostTeaPartsWater,
+    potSoilLiters
+  ]);
 
-  // Copy full prescription to clipboard
+  const activePlantDisplayName =
+    customPlantLabel || currentSpecies?.name || 'General Houseplant (Label-Based)';
+
+  const recommendedIntervalDays = currentSpecies?.baseIntervalDays ?? 21;
+
   const handleCopyRecipe = () => {
-    const text = `🌿 Folicue Botanical Fertilizer Prescription:
-Plant: ${currentSpecies.name} (${currentSpecies.scientificName})
-Growth Stage: ${currentStage.label}
-Recommended NPK: ${calculationResult.targetNPK}
-Dosage: ${calculationResult.dosageHeadline} (${calculationResult.dosageSubtext})
-Frequency: Every ${calculationResult.intervalDays} days
-Target EC / TDS: ${calculationResult.targetEC}
-Safety Note: ${currentSpecies.specialNotes}`;
-
-    navigator.clipboard.writeText(text);
+    const text = [
+      `Folicue Label-Based Fertilizer Calculation`,
+      `Plant: ${activePlantDisplayName}`,
+      `Label Rate: ${labelAmount} ${labelUnit} per ${labelPerVolume} ${labelPerVolumeUnit}`,
+      `Dilution Strength: ${strengthPercent}% (${currentStage.label})`,
+      `Result: ${calculationResult.headline}`,
+      `Equivalent: ${calculationResult.alternateHeadline}`,
+      `Concentration: ${calculationResult.perLiterSummary}`
+    ].join('\n');
+    navigator.clipboard?.writeText(text);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2500);
   };
 
-  // Filter species list by query
-  const filteredSpecies = useMemo(() => {
-    if (!searchQuery.trim()) return SPECIES_CATALOG;
-    const q = searchQuery.toLowerCase();
-    return SPECIES_CATALOG.filter(s => 
-      s.name.toLowerCase().includes(q) || 
-      s.scientificName.toLowerCase().includes(q) ||
-      s.category.toLowerCase().includes(q)
+  const handleApplyReminder = () => {
+    if (!onApplySchedule || calculationResult.isBlocked) return;
+    onApplySchedule(
+      activePlantDisplayName,
+      recommendedIntervalDays,
+      `${calculationResult.headline} (${strengthPercent}% label rate)`
     );
-  }, [searchQuery]);
+    setScheduleFeedback(`Feeding reminder created for ${activePlantDisplayName}`);
+    setTimeout(() => setScheduleFeedback(null), 4000);
+  };
+
+  const filteredSpecies = useMemo(() => {
+    const q = speciesSearch.trim().toLowerCase();
+    if (!q) return SPECIES_CATALOG;
+    return SPECIES_CATALOG.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.scientificName.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q)
+    );
+  }, [speciesSearch]);
 
   return (
-    <div className="w-full bg-[#0b1f16] border border-emerald-500/15 rounded-3xl p-5 md:p-8 shadow-2xl space-y-8 relative overflow-hidden">
-      {/* Ambient background glow */}
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-10 w-80 h-80 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-emerald-500/15 pb-6 relative z-10">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+    <div className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-5 md:p-8 shadow-[var(--shadow)] space-y-6 text-[var(--text-primary)]">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[var(--radius-pill)] bg-[var(--primary-soft)] border border-[var(--accent-strong)] text-[var(--primary)] text-[11px] font-bold uppercase tracking-wider">
             <FlaskConical className="w-3.5 h-3.5" />
-            Plant Food & Nutrition Calculator
+            Label-Based Fertilizer Calculator
           </div>
-          <h2 className="text-2xl md:text-3xl font-display font-bold text-white tracking-tight flex items-center gap-2.5">
-            How Much Plant Food Should I Use?
+          <h2 className="text-2xl md:text-3xl font-display font-bold text-[var(--text-primary)] tracking-tight">
+            Convert Your Product Label Accurately
           </h2>
-          <p className="text-xs md:text-sm text-slate-300 max-w-2xl leading-relaxed font-ui">
-            Find the right amount of plant food for your plant species, growth stage, and pot size so you give roots just what they need without risking fertilizer damage.
+          <p className="text-xs md:text-sm text-[#4F6358] max-w-2xl leading-relaxed font-ui">
+            Enter the dilution instructions printed on your fertilizer bottle or package. Folicue converts units and calculates your chosen dilution strength without guessing or inventing dosages.
           </p>
-        </div>
-
-        {/* Quick Unit Switcher */}
-        <div className="flex items-center gap-1 bg-[#071610] p-1.5 rounded-xl border border-emerald-500/20 self-start md:self-auto shrink-0">
-          <button
-            onClick={() => {
-              setUnitSystem('metric');
-              if (unitSystem === 'imperial') setWaterBatchVolume(2);
-            }}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              unitSystem === 'metric' 
-                ? 'bg-emerald-500 text-slate-950 shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Metric (L / ml / g)
-          </button>
-          <button
-            onClick={() => {
-              setUnitSystem('imperial');
-              if (unitSystem === 'metric') setWaterBatchVolume(1);
-            }}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              unitSystem === 'imperial' 
-                ? 'bg-emerald-500 text-slate-950 shadow-md' 
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Imperial (Gal / tsp / oz)
-          </button>
         </div>
       </div>
 
-      {/* Quick Select from User Garden (If Available) */}
+      {/* Quick Select from Garden Plants */}
       {gardenPlants.length > 0 && (
-        <div className="p-3.5 rounded-2xl bg-[#071610] border border-emerald-500/15 space-y-2">
+        <div className="p-3.5 rounded-[var(--radius-component)] bg-[var(--surface-muted)] border border-[var(--border)] space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Leaf className="w-3.5 h-3.5 text-emerald-400" />
-              Quick-Fill from Your Garden Plants:
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#4F6358] flex items-center gap-1.5">
+              <Leaf className="w-3.5 h-3.5 text-[var(--primary)]" />
+              Check Sensitivity for a Saved Garden Plant:
             </span>
-            <span className="text-[10px] text-slate-400">{gardenPlants.length} plants saved</span>
+            <span className="text-[10px] text-[#4F6358]">{gardenPlants.length} saved</span>
           </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {gardenPlants.map((plant) => {
-              const matched = SPECIES_CATALOG.find(s => 
-                plant.name.toLowerCase().includes(s.id) || 
-                plant.scientificName.toLowerCase().includes(s.scientificName.toLowerCase()) ||
-                plant.name.toLowerCase().includes(s.name.toLowerCase())
-              ) || SPECIES_CATALOG[0];
-
+              const matched = matchGardenPlantToSpeciesRule(plant);
+              const isSelected = customPlantLabel === (plant.nickname || plant.name);
               return (
                 <button
                   key={plant.id}
-                  onClick={() => handleSelectSpecies(matched)}
+                  type="button"
+                  onClick={() => handleSelectGardenPlant(plant)}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs shrink-0 transition-all cursor-pointer ${
-                    selectedSpeciesId === matched.id
-                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 font-bold'
-                      : 'bg-[#0b1f16] border-emerald-500/20 text-slate-300 hover:text-white hover:border-emerald-500/40'
+                    isSelected
+                      ? 'bg-[var(--primary-soft)] border-[var(--primary)] text-[var(--primary)] font-bold'
+                      : 'bg-[var(--surface)] border-[var(--border)] text-[#4F6358] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <img 
-                    src={plant.imageUrl} 
-                    alt={plant.name} 
-                    className="w-5 h-5 rounded-md object-cover border border-emerald-500/20" 
+                  <img
+                    src={plant.imageUrl}
+                    alt={plant.name}
+                    className="w-5 h-5 rounded-md object-cover border border-[var(--border)]"
                   />
                   <span>{plant.nickname || plant.name}</span>
+                  {!matched && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                      General
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -574,359 +492,414 @@ Safety Note: ${currentSpecies.specialNotes}`;
         </div>
       )}
 
-      {/* ================= STEP 1 & STEP 2: INPUT CONFIGURATION GRID ================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
-        {/* LEFT COLUMN (7 Cols): Parameters */}
-        <div className="lg:col-span-7 space-y-6">
-          
-          {/* 1. Plant Species Picker */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[10px] font-black">1</span>
-                Select Plant Species / Family
+        {/* LEFT COLUMN: Label Inputs */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* 1. Species Reference (Optional) */}
+          <div className="space-y-2.5 p-4 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)]">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                1. Plant Sensitivity Profile (Optional)
               </label>
-              <span className="text-[11px] text-emerald-400 font-semibold">{currentSpecies.category}</span>
-            </div>
-
-            {/* Search filter */}
-            <div className="relative">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search species (e.g., Monstera, Ficus, Rose, Orchid, Tomato)..."
-                className="w-full bg-[#071610] border border-emerald-500/20 focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 outline-none transition-colors"
-              />
-            </div>
-
-            {/* Species Pills */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
-              {filteredSpecies.map((sp) => {
-                const isSelected = selectedSpeciesId === sp.id;
-                return (
-                  <button
-                    key={sp.id}
-                    onClick={() => handleSelectSpecies(sp)}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-emerald-500/20 border-emerald-400 shadow-md shadow-emerald-500/10'
-                        : 'bg-[#071610] border-emerald-500/15 hover:border-emerald-500/35 hover:bg-[#0c2419]'
-                    }`}
-                  >
-                    <div className={`text-xs font-bold truncate ${isSelected ? 'text-emerald-300' : 'text-slate-200'}`}>
-                      {sp.name}
-                    </div>
-                    <div className="text-[10px] text-slate-400 italic truncate">
-                      {sp.scientificName}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Growth Stage Picker */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[10px] font-black">2</span>
-                Current Growth Stage
-              </label>
-              <span className="text-[11px] text-amber-400 font-semibold">{currentStage.subtitle}</span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {GROWTH_STAGES.map((st) => {
-                const isSelected = growthStage === st.id;
-                const Icon = st.icon;
-                return (
-                  <button
-                    key={st.id}
-                    onClick={() => setGrowthStage(st.id)}
-                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                      isSelected
-                        ? 'bg-emerald-500/20 border-emerald-400 shadow-lg shadow-emerald-500/10 scale-[1.02]'
-                        : 'bg-[#071610] border-emerald-500/15 hover:border-emerald-500/35 hover:bg-[#0c2419]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className={`p-1.5 rounded-lg ${isSelected ? 'bg-emerald-400 text-slate-950' : 'bg-emerald-500/10 text-emerald-400'}`}>
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <span className="text-[9px] font-bold uppercase text-slate-400">{st.subtitle}</span>
-                    </div>
-
-                    <div>
-                      <div className={`text-xs font-bold ${isSelected ? 'text-white' : 'text-slate-300'}`}>
-                        {st.label}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-ui leading-tight mt-0.5 line-clamp-1">
-                        {st.focus}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3. Formulation & Pot Size Setup */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
-            {/* Formulation Type */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[10px] font-black">3</span>
-                Fertilizer Formulation
-              </label>
-
-              <select
-                value={formulation}
-                onChange={(e) => setFormulation(e.target.value as FormulationType)}
-                className="w-full bg-[#071610] border border-emerald-500/20 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-emerald-500/60"
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSpeciesId('custom');
+                  setCustomPlantLabel('');
+                }}
+                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border cursor-pointer ${
+                  selectedSpeciesId === 'custom'
+                    ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                    : 'bg-[var(--surface)] text-[#4F6358] border-[var(--border)]'
+                }`}
               >
-                <option value="liquid">Liquid Concentrate (Standard)</option>
-                <option value="powder">Water-Soluble Powder (e.g. 20-20-20)</option>
-                <option value="organic_fish_kelp">Organic Fish Emulsion / Kelp Meal</option>
-                <option value="slow_release_granules">Slow-Release Granules (Top-dress)</option>
-                <option value="compost_tea">Liquid Compost Tea / Worm Castings</option>
-              </select>
+                General Label Mode
+              </button>
             </div>
 
-            {/* Pot Size / Growing Area */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[10px] font-black">4</span>
-                Pot / Root Zone Size
-              </label>
+            <input
+              type="text"
+              value={speciesSearch}
+              onChange={(e) => setSpeciesSearch(e.target.value)}
+              placeholder="Filter reference species (e.g., Monstera, Orchid, Snake Plant, Carnivorous)..."
+              aria-label="Filter reference species"
+              className="w-full bg-[var(--surface)] border border-[var(--border)] focus:border-[var(--primary)] rounded-xl px-3 py-2 text-xs outline-none"
+            />
 
-              <select
-                value={potSize}
-                onChange={(e) => setPotSize(e.target.value as PotSizeCategory)}
-                className="w-full bg-[#071610] border border-emerald-500/20 rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-emerald-500/60"
-              >
-                <option value="small">Small Pot (3"–5" / 0.5–1L)</option>
-                <option value="medium">Medium Pot (6"–8" / 2–4L)</option>
-                <option value="large">Large Pot (10"–12" / 7–12L)</option>
-                <option value="xlarge">Extra Large Planter (14"+ / 20L+)</option>
-                <option value="garden_bed">Outdoor Raised Bed / Garden Soil</option>
-              </select>
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+              {filteredSpecies.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSpeciesId(s.id);
+                    setCustomPlantLabel('');
+                    if (s.feedTolerance === 'low') setStrengthPercent(25);
+                    if (s.feedTolerance === 'zero') setStrengthPercent(0);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    selectedSpeciesId === s.id
+                      ? 'bg-[var(--primary-soft)] border-[var(--primary)] text-[var(--primary)]'
+                      : 'bg-[var(--surface)] border-[var(--border)] text-[#4F6358] hover:border-[var(--accent-strong)]'
+                  }`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+
+            {selectedSpeciesId === 'custom' ? (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-2">
+                <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  {customPlantLabel
+                    ? `No species-specific sensitivity rule matched for "${customPlantLabel}" — using your product label rate with general indoor dilution guidance.`
+                    : 'General Label Mode: Calculations strictly follow the product label rate and dilution % you enter below.'}
+                </span>
+              </p>
+            ) : (
+              currentSpecies && (
+                <p className="text-xs text-[#314239] bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2">
+                  <strong className="text-[var(--primary)]">{currentSpecies.name}:</strong>{' '}
+                  {currentSpecies.specialNotes} (Tolerance: <strong>{currentSpecies.feedTolerance}</strong>)
+                </p>
+              )
+            )}
+          </div>
+
+          {/* 2. Formulation Type */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              2. Fertilizer Formulation
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'liquid', label: 'Liquid Concentrate' },
+                  { id: 'powder', label: 'Water-Soluble Powder' },
+                  { id: 'organic_fish_kelp', label: 'Organic Fish / Kelp' },
+                  { id: 'compost_tea', label: 'Compost Tea' },
+                  { id: 'slow_release_granules', label: 'Slow-Release Granules' }
+                ] as { id: FormulationType; label: string }[]
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleFormulationChange(item.id)}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold text-left transition-all cursor-pointer ${
+                    formulation === item.id
+                      ? 'bg-[var(--primary-soft)] border-[var(--primary)] text-[var(--primary)]'
+                      : 'bg-[var(--surface-muted)] border-[var(--border)] text-[#4F6358] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* 4. Interactive Water Batch Volume Slider (If using liquid/soluble) */}
-          {formulation !== 'slow_release_granules' && (
-            <div className="p-4 rounded-2xl bg-[#071610] border border-emerald-500/15 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-300 flex items-center gap-2">
-                  <Droplets className="w-4 h-4 text-emerald-400" />
-                  Watering Can / Mixing Tank Volume:
-                </label>
-                <span className="text-xs font-black text-emerald-300 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/30">
-                  {waterBatchVolume} {unitSystem === 'metric' ? 'Liters' : 'Gallons'}
-                </span>
-              </div>
+          {/* 3. Manufacturer Label Instructions */}
+          <div className="p-4 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-3">
+            <label className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] block">
+              3. Manufacturer Label Instructions
+            </label>
 
-              <input
-                type="range"
-                min={unitSystem === 'metric' ? 0.5 : 0.25}
-                max={unitSystem === 'metric' ? 10 : 5}
-                step={unitSystem === 'metric' ? 0.5 : 0.25}
-                value={waterBatchVolume}
-                onChange={(e) => setWaterBatchVolume(parseFloat(e.target.value))}
-                className="w-full accent-emerald-400 cursor-pointer h-2 bg-black/40 rounded-lg"
-              />
-
-              <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                <span>{unitSystem === 'metric' ? '0.5 L (Small Bottle)' : '0.25 Gal (1 Quart)'}</span>
-                <span>{unitSystem === 'metric' ? '2.0 L (Standard Can)' : '1.0 Gal (Standard)'}</span>
-                <span>{unitSystem === 'metric' ? '10.0 L (Large Reservoir)' : '5.0 Gal (Garden Pail)'}</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* RIGHT COLUMN (5 Cols): SCIENTIFIC CALCULATION CARD */}
-        <div className="lg:col-span-5 space-y-5">
-          <div className="bg-gradient-to-b from-[#0c2419] to-[#071610] border border-emerald-500/30 rounded-3xl p-6 shadow-2xl space-y-5 relative">
-            
-            {/* Top Badge: Status & Safety */}
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                <FlaskConical className="w-3 h-3" />
-                Prescription Output
-              </span>
-
-              {/* Safety Level */}
-              <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1.5 ${
-                calculationResult.burnRisk === 'safe'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : calculationResult.burnRisk === 'caution'
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-              }`}>
-                {calculationResult.burnRisk === 'safe' && <CheckCircle2 className="w-3 h-3" />}
-                {calculationResult.burnRisk === 'caution' && <AlertTriangle className="w-3 h-3" />}
-                {calculationResult.burnRisk === 'dangerous' && <Flame className="w-3 h-3" />}
-                {calculationResult.burnRisk === 'safe' ? 'Safe Dilution' : calculationResult.burnRisk === 'caution' ? 'Caution: Strong' : 'High Burn Risk!'}
-              </span>
-            </div>
-
-            {/* Target Plant & Stage Title */}
-            <div>
-              <h3 className="text-xl font-display font-bold text-white tracking-tight">
-                {currentSpecies.name}
-              </h3>
-              <p className="text-xs text-emerald-400 font-medium">
-                Stage: {currentStage.label} ({calculationResult.strengthPercent}% strength)
-              </p>
-            </div>
-
-            {/* BIG METRIC 1: Exact Dosage Rate */}
-            <div className="p-4 rounded-2xl bg-[#050e09] border border-emerald-500/25 space-y-1">
-              <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block">
-                Calculated Dosage
-              </span>
-              <div className="text-xl md:text-2xl font-bold text-white tracking-tight flex items-baseline gap-2">
-                <span>{calculationResult.dosageHeadline}</span>
-              </div>
-              <p className="text-xs text-slate-300 font-ui leading-relaxed">
-                {calculationResult.dosageSubtext}
-              </p>
-            </div>
-
-            {/* BIG METRIC 2: Frequency & NPK Ratio */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-2xl bg-[#050e09] border border-emerald-500/20 space-y-1">
-                <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block flex items-center gap-1">
-                  <Calendar className="w-3 h-3 text-emerald-400" />
-                  Frequency
-                </span>
-                <div className="text-base font-bold text-emerald-300">
-                  {calculationResult.isCarnivorous 
-                    ? 'Never' 
-                    : calculationResult.isDormant 
-                    ? 'Paused' 
-                    : `Every ${calculationResult.intervalDays} Days`}
+            {formulation === 'compost_tea' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-semibold text-[#4F6358] block mb-1">
+                    Tea-to-Water Ratio (1 part tea to N parts water)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold">1 :</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={compostTeaPartsWater}
+                      onChange={(e) => setCompostTeaPartsWater(Math.max(1, Number(e.target.value) || 1))}
+                      aria-label="Compost tea water parts"
+                      className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold"
+                    />
+                  </div>
                 </div>
-                <span className="text-[10px] text-slate-400 block">
-                  {calculationResult.isDormant ? 'Winter dormancy rest' : 'During active phase'}
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-[#050e09] border border-emerald-500/20 space-y-1">
-                <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-amber-400" />
-                  Target NPK
-                </span>
-                <div className="text-base font-bold text-amber-300 truncate">
-                  {calculationResult.targetNPK}
+                <div className="text-xs text-[#4F6358] flex items-center">
+                  Typical aerated compost tea dilutions range from 1:5 to 1:10 depending on brew strength.
                 </div>
-                <span className="text-[10px] text-slate-400 block truncate">
-                  {currentStage.focus}
-                </span>
               </div>
-            </div>
-
-            {/* Target Electrical Conductivity / TDS */}
-            <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/20 flex items-center justify-between text-xs">
-              <span className="text-slate-300 font-medium">Target EC / TDS Level:</span>
-              <span className="font-mono font-bold text-emerald-300">{calculationResult.targetEC}</span>
-            </div>
-
-            {/* Botanical Pro-Tips & Species Warning */}
-            <div className="p-3.5 rounded-xl bg-[#050e09] border border-emerald-500/20 space-y-1.5 text-xs">
-              <div className="flex items-center gap-1.5 text-amber-400 font-bold">
-                <Info className="w-3.5 h-3.5" />
-                <span>Species-Specific Care Guidance</span>
-              </div>
-              <p className="text-[11px] text-slate-300 leading-relaxed font-ui">
-                {currentSpecies.specialNotes}
-              </p>
-            </div>
-
-            {/* Feeding Schedule Projection Timeline */}
-            {!calculationResult.isCarnivorous && !calculationResult.isDormant && (
-              <div className="space-y-2 pt-1">
-                <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block">
-                  Projected 4-Cycle Feeding Calendar
-                </span>
-                <div className="grid grid-cols-4 gap-1.5 text-center">
-                  {calculationResult.futureCycles.map((c) => (
-                    <div key={c.cycle} className="p-2 rounded-xl bg-[#050e09] border border-emerald-500/20">
-                      <span className="block text-[9px] text-slate-400 font-bold uppercase">Cycle {c.cycle}</span>
-                      <span className="block text-xs font-bold text-emerald-400 mt-0.5">{c.date}</span>
-                    </div>
-                  ))}
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-semibold text-[#4F6358] block mb-1">
+                    Label Amount
+                  </label>
+                  <input
+                    type="number"
+                    min={0.1}
+                    step="0.1"
+                    value={labelAmount}
+                    onChange={(e) => setLabelAmount(Math.max(0, Number(e.target.value)))}
+                    aria-label="Label amount"
+                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#4F6358] block mb-1">
+                    Unit
+                  </label>
+                  <select
+                    value={labelUnit}
+                    onChange={(e) => setLabelUnit(e.target.value as LabelAmountUnit)}
+                    aria-label="Label unit"
+                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-sm font-bold"
+                  >
+                    <option value="ml">ml</option>
+                    <option value="tsp">tsp</option>
+                    <option value="tbsp">tbsp</option>
+                    <option value="fl_oz">fl oz</option>
+                    <option value="g">grams (g)</option>
+                    <option value="oz">oz (weight)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#4F6358] block mb-1">
+                    {formulation === 'slow_release_granules' ? 'Per Soil Vol' : 'Per Water Vol'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0.1}
+                    step="0.5"
+                    value={labelPerVolume}
+                    onChange={(e) => setLabelPerVolume(Math.max(0.1, Number(e.target.value) || 1))}
+                    aria-label="Label per volume"
+                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#4F6358] block mb-1">
+                    Vol Unit
+                  </label>
+                  <select
+                    value={labelPerVolumeUnit}
+                    onChange={(e) => setLabelPerVolumeUnit(e.target.value as VolumeUnit)}
+                    aria-label="Label reference volume unit"
+                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-sm font-bold"
+                  >
+                    <option value="L">Liters (L)</option>
+                    <option value="gal">Gallons (gal)</option>
+                  </select>
                 </div>
               </div>
             )}
+          </div>
 
-            {/* Action Buttons: Copy & Sync */}
-            <div className="pt-2 flex items-center gap-2">
-              <button
-                onClick={handleCopyRecipe}
-                className="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+          {/* 4. Dilution Strength & Mixing Batch */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider">
+                  4. Dilution Strength (%)
+                </label>
+                <span className="text-sm font-black text-[var(--primary)]">{strengthPercent}%</span>
+              </div>
+              <div className="flex gap-1.5">
+                {[25, 50, 75, 100].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setStrengthPercent(pct)}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                      strengthPercent === pct
+                        ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                        : 'bg-[var(--surface)] text-[#4F6358] border-[var(--border)]'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={150}
+                step={5}
+                value={strengthPercent}
+                onChange={(e) => setStrengthPercent(Number(e.target.value))}
+                aria-label="Dilution strength percentage"
+                className="w-full accent-[var(--primary)]"
+              />
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider block">
+                {formulation === 'slow_release_granules'
+                  ? '5. Pot Soil Volume (Liters)'
+                  : '5. Your Watering Can Volume'}
+              </label>
+              {formulation === 'slow_release_granules' ? (
+                <input
+                  type="number"
+                  min={0.2}
+                  step="0.5"
+                  value={potSoilLiters}
+                  onChange={(e) => setPotSoilLiters(Math.max(0.2, Number(e.target.value) || 1))}
+                  aria-label="Pot soil volume in liters"
+                  className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold"
+                />
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={0.1}
+                    step="0.5"
+                    value={batchVolume}
+                    onChange={(e) => setBatchVolume(Math.max(0.1, Number(e.target.value) || 1))}
+                    aria-label="Mixing batch volume"
+                    className="flex-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold"
+                  />
+                  <select
+                    value={batchVolumeUnit}
+                    onChange={(e) => setBatchVolumeUnit(e.target.value as VolumeUnit)}
+                    aria-label="Mixing batch volume unit"
+                    className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold"
+                  >
+                    <option value="L">Liters</option>
+                    <option value="gal">Gallons</option>
+                  </select>
+                </div>
+              )}
+              <p className="text-[11px] text-[#4F6358]">
+                Stage:{' '}
+                <select
+                  value={growthStage}
+                  onChange={(e) => setGrowthStage(e.target.value as GrowthStageId)}
+                  aria-label="Growth stage"
+                  className="bg-transparent font-bold text-[var(--primary)] underline cursor-pointer"
+                >
+                  {GROWTH_STAGES.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Calculated Output & Actions */}
+        <div className="lg:col-span-5 space-y-4">
+          <div
+            className={`p-5 rounded-2xl border space-y-4 ${
+              calculationResult.safetyStatus === 'dangerous'
+                ? 'bg-rose-50 border-rose-200'
+                : calculationResult.safetyStatus === 'caution'
+                ? 'bg-amber-50 border-amber-200'
+                : 'bg-[var(--primary-soft)]/50 border-[var(--accent-strong)]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#4F6358] flex items-center gap-1.5">
+                <Calculator className="w-3.5 h-3.5 text-[var(--primary)]" />
+                Calculated Batch Dose
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                  calculationResult.safetyStatus === 'dangerous'
+                    ? 'bg-rose-100 text-rose-800'
+                    : calculationResult.safetyStatus === 'caution'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
               >
-                {isCopied ? (
-                  <>
-                    <Check className="w-4 h-4 text-slate-950" />
-                    <span>Copied Prescription!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    <span>Copy Care Recipe</span>
-                  </>
-                )}
+                {calculationResult.safetyStatus === 'dangerous'
+                  ? 'Safety Stop'
+                  : calculationResult.safetyStatus === 'caution'
+                  ? 'Caution'
+                  : 'Within Label Range'}
+              </span>
+            </div>
+
+            <div>
+              <div className="text-2xl font-display font-bold text-[var(--text-primary)]">
+                {calculationResult.headline}
+              </div>
+              <div className="text-xs font-medium text-[#4F6358] mt-1">
+                {calculationResult.alternateHeadline}
+              </div>
+              <div className="text-[11px] font-semibold text-[var(--primary)] mt-1">
+                Effective rate: {calculationResult.perLiterSummary}
+              </div>
+            </div>
+
+            {calculationResult.blockReason && (
+              <div className="p-3 rounded-xl bg-white/80 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{calculationResult.blockReason}</span>
+              </div>
+            )}
+
+            {calculationResult.safetyNotes.length > 0 && (
+              <ul className="space-y-1.5 text-xs text-[#314239]">
+                {calculationResult.safetyNotes.map((note, idx) => (
+                  <li key={idx} className="flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+                    <span>{note}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs text-[#4F6358] space-y-1">
+              <div className="font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                <Droplets className="w-3.5 h-3.5 text-[var(--primary)]" />
+                Application Checklist
+              </div>
+              <p>1. Pre-moisten dry soil with plain water before fertilizing.</p>
+              <p>2. Never exceed your product label rate; indoor plants generally prefer 25%–50% dilution.</p>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCopyRecipe}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs font-bold hover:border-[var(--primary)] cursor-pointer"
+              >
+                {isCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                {isCopied ? 'Copied' : 'Copy Mix'}
               </button>
 
-              {onNavigateToCalendar && (
+              {onApplySchedule && (
                 <button
-                  onClick={onNavigateToCalendar}
-                  className="py-3 px-4 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold text-xs border border-emerald-500/30 flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-                  title="Open Care Calendar to log or view feedings"
+                  type="button"
+                  disabled={calculationResult.isBlocked}
+                  onClick={handleApplyReminder}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold hover:opacity-95 disabled:opacity-40 cursor-pointer"
                 >
                   <Calendar className="w-4 h-4" />
-                  <span>Calendar</span>
+                  Schedule Reminder
                 </button>
               )}
             </div>
 
-          </div>
-        </div>
-
-      </div>
-
-      {/* ================= STEP-BY-STEP FEEDING PROTOCOL GUIDE ================= */}
-      <div className="border-t border-emerald-500/15 pt-6 space-y-4">
-        <h4 className="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-emerald-400" />
-          The Golden Rules of Plant Fertilization
-        </h4>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
-          <div className="p-4 rounded-2xl bg-[#071610] border border-emerald-500/15 space-y-1.5 shadow-sm">
-            <span className="font-bold text-emerald-300 block">1. Pre-Moisten Soil First</span>
-            <p className="text-slate-300 leading-relaxed font-ui">
-              Never apply fertilizer solutions to bone-dry soil. Fertilizer salts pull water out of dry root membranes through osmosis, burning microscopic root hairs. Water thoroughly 1–2 hours before liquid feeding.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-[#071610] border border-emerald-500/15 space-y-1.5 shadow-sm">
-            <span className="font-bold text-emerald-300 block">2. The "Less is More" Rule</span>
-            <p className="text-slate-300 leading-relaxed font-ui">
-              Under-fertilizing results in slightly slower growth, but over-fertilizing causes irreversible leaf necrosis, salt crusting, and root rot. Diluting to 25%–50% label strength is the professional botanical standard.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-[#071610] border border-emerald-500/15 space-y-1.5 shadow-sm">
-            <span className="font-bold text-emerald-300 block">3. Quarterly Leaching Flush</span>
-            <p className="text-slate-300 leading-relaxed font-ui">
-              Every 90 days, take potted plants to the sink and flush the root ball with 3x the container volume of clean plain water. This dissolves and removes residual mineral salts before toxicity develops.
-            </p>
+            {scheduleFeedback && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                  {scheduleFeedback}
+                </span>
+                {onNavigateToCalendar && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToCalendar}
+                    className="font-bold underline cursor-pointer"
+                  >
+                    View Calendar
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

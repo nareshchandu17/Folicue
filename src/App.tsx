@@ -29,6 +29,8 @@ import { useScanQuota } from './hooks/useScanQuota';
 import { DashboardPlant, GrowthMeasurement } from './types/botanical';
 import { DEFAULT_PLANTS } from './data/defaultPlants';
 import { PlantSpeciesGuide } from './data/plantCareData';
+import { savePlantToGarden } from './services/firebase';
+import { buildUnassessedSavedPlantPayload, buildUnassessedDashboardPlant } from './utils/guideGardenMapper';
 import { Leaf, Sparkles, Activity, Sprout, Bell, X, PanelLeftOpen } from 'lucide-react';
 import { POPULAR_CITY_WEATHER } from './services/weather';
 import { Analytics } from '@vercel/analytics/react';
@@ -418,7 +420,7 @@ export default function App() {
     } : null));
   };
 
-  const handleAddPlantFromGuide = useCallback((plantGuide: PlantSpeciesGuide) => {
+  const handleAddPlantFromGuide = useCallback(async (plantGuide: PlantSpeciesGuide) => {
     const existing = gardenPlants.find(p => 
       p.scientificName?.toLowerCase() === plantGuide.scientificName?.toLowerCase() ||
       p.name?.toLowerCase() === plantGuide.commonName?.toLowerCase()
@@ -434,81 +436,39 @@ export default function App() {
       return;
     }
 
-    const newPlant: DashboardPlant = {
-      id: `guide-plant-${Date.now()}`,
-      name: plantGuide.commonName,
-      scientificName: plantGuide.scientificName,
-      nickname: plantGuide.commonName.split(' ')[0],
-      matchScore: 99.5,
-      confidence: 'High Confidence',
-      imageUrl: plantGuide.imageUrl,
-      galleryImages: [plantGuide.imageUrl],
-      healthScore: 96,
-      vigorIndexLabel: 'Vigor Index',
-      mood: 'Vibrant',
-      hydrationStatus: 'Optimal',
-      pathologyRisk: 'Low Risk',
-      neuralStress: 'Minimal',
-      aiAssessment: {
-        mood: 'Vibrant',
-        points: [
-          'Added from Folicue Plant Care Guide',
-          `Light preference: ${plantGuide.quickSpecs?.light || 'Bright indirect daylight'}`,
-          `Watering routine: ${plantGuide.quickSpecs?.water || 'Check topsoil before watering'}`
-        ]
-      },
-      priorityAdjustments: {
-        soilHydro: plantGuide.quickSpecs?.water || 'Allow topsoil to dry before watering',
-        luminance: plantGuide.quickSpecs?.light || 'Bright indirect daylight'
-      },
-      weatherInsight: {
-        city: selectedCity,
-        condition: 'Indoor Sanctuary',
-        temp: weatherTemp,
-        humidity: weatherHumidity,
-        advice: `Keep ${plantGuide.commonName} away from cold drafts and check soil moisture regularly.`
-      },
-      careEssentials: {
-        water: plantGuide.quickSpecs?.water || 'Every 1 to 2 weeks',
-        light: plantGuide.quickSpecs?.light || 'Bright indirect daylight',
-        temp: '65–80°F',
-        air: plantGuide.quickSpecs?.humidity || 'Moderate humidity',
-        summary: plantGuide.summary,
-        userRating: 5
-      },
-      healthOverview: {
-        period: 'This Week',
-        trend: [
-          { date: 'Today', score: 96, mood: 'Vibrant' }
-        ],
-        lastWatered: 'Just added',
-        lastFertilized: 'Not fertilized yet',
-        nextWatering: 'Check in 2–3 days',
-        nextPruning: 'Inspect in 30 days'
-      },
-      timeline: [
-        { date: 'Today', action: 'Added from Plant Care Guide', type: 'identified', color: 'emerald' }
-      ],
-      aiTip: {
-        tip: `Keep in ${plantGuide.quickSpecs?.light?.toLowerCase() || 'bright indirect light'} and test soil with finger before watering.`
-      },
-      careInstructions: {
-        detailedText: plantGuide.summary,
-        water: plantGuide.quickSpecs?.water || 'Every 1 to 2 weeks',
-        light: plantGuide.quickSpecs?.light || 'Bright indirect light',
-        temp: '65–80°F',
-        air: plantGuide.quickSpecs?.humidity || 'Moderate'
-      }
-    };
+    if (!user) {
+      openAuthModal('login');
+      setToast({
+        title: 'Sign In to Save to Garden',
+        body: `Sign in to save ${plantGuide.commonName} to your cloud-backed My Garden.`,
+        type: 'info'
+      });
+      return;
+    }
 
-    setGardenPlants(prev => [newPlant, ...prev]);
-    setCurrentPlant(newPlant);
-    setToast({
-      title: 'Added to Your Garden! 🌿',
-      body: `${plantGuide.commonName} has been added to your collection.`,
-      type: 'success'
-    });
-  }, [gardenPlants, selectedCity, weatherTemp, weatherHumidity, setToast]);
+    try {
+      const firestoreId = await savePlantToGarden(buildUnassessedSavedPlantPayload(plantGuide));
+      const newPlant = buildUnassessedDashboardPlant(
+        plantGuide,
+        { city: selectedCity, temp: weatherTemp, humidity: weatherHumidity },
+        firestoreId
+      );
+
+      setGardenPlants(prev => [newPlant, ...prev]);
+      setCurrentPlant(newPlant);
+      setToast({
+        title: 'Added to Your Garden',
+        body: `${plantGuide.commonName} was saved to your Garden (unassessed — run a photo scan anytime to assess health).`,
+        type: 'success'
+      });
+    } catch (err: any) {
+      setToast({
+        title: 'Could Not Save Plant',
+        body: err?.message || 'Unable to save plant to your cloud Garden right now.',
+        type: 'info'
+      });
+    }
+  }, [gardenPlants, user, selectedCity, weatherTemp, weatherHumidity, setToast]);
 
   const handleWaterPlant = (plantId: string) => {
     const updatePlant = (p: DashboardPlant): DashboardPlant => {
@@ -719,7 +679,6 @@ export default function App() {
             setCurrentPlant(plant);
             setActiveTab('home');
           }}
-          onOpenAuthModal={() => openAuthModal('login')}
         />
 
         {/* Global Email Verification Warning Ribbon */}
@@ -894,6 +853,8 @@ export default function App() {
                   gardenPlants={gardenPlants}
                   onNavigateToCalendar={() => setActiveTab('calendar')}
                   onNavigateToGarden={() => setActiveTab('garden')}
+                  onNavigateToCommunity={() => setActiveTab('community')}
+                  onNavigateToDiagnosis={() => setActiveTab('diagnose')}
                   onAddPlantToGarden={handleAddPlantFromGuide}
                   onOpenChatWithTopic={handleOpenChatWithTopic}
                   onSelectPlant={(plant) => {
@@ -901,6 +862,11 @@ export default function App() {
                     setActiveTab('home');
                   }}
                   onOpenAuthModal={() => openAuthModal('login')}
+                  weatherContext={{
+                    city: selectedCity,
+                    temp: weatherTemp,
+                    humidity: weatherHumidity
+                  }}
                 />
               </motion.div>
             )}

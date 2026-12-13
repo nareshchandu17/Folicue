@@ -21,7 +21,7 @@ messaging.onBackgroundMessage((payload) => {
   const notificationTitle = (payload.notification && payload.notification.title) || 'Folicue Alert';
   const notificationOptions = {
     body: (payload.notification && payload.notification.body) || 'New botanical intelligence update.',
-    icon: '/logo.png'
+    icon: '/icon-192.png'
   };
 
   self.registration.showNotification(notificationTitle, notificationOptions);

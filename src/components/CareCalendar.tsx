@@ -35,12 +35,18 @@ import {
   listSyncedFloraviaCalendarEvents
 } from '../services/googleCalendar';
 import { useAuth } from '../hooks/useAuth';
+import { useGarden } from '../hooks/useGarden';
 import { getUserTimezone, getTimezoneDisplayOffset } from '../utils/timezone';
 import { EmptyState } from './EmptyState';
 
+export function getCurrentMonthLabel(date: Date = new Date()): string {
+  return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
 export const CareCalendar: React.FC = () => {
   const { user } = useAuth();
-  const [currentMonth, setCurrentMonth] = useState('August 2026');
+  const { plants: gardenPlants, reminders: gardenReminders, handleCompleteReminder } = useGarden();
+  const [currentMonth, setCurrentMonth] = useState(() => getCurrentMonthLabel());
   const [events, setEvents] = useState<CareCalendarEvent[]>(() => {
     try {
       const saved = localStorage.getItem('floravia_care_events');
@@ -471,7 +477,7 @@ export const CareCalendar: React.FC = () => {
             <button
               onClick={handleSyncAllPendingEvents}
               disabled={isSyncingAll}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-[var(--surface)] font-bold text-xs flex items-center gap-2 shadow-[var(--shadow)] transition-all cursor-pointer disabled:opacity-50"
+              className="px-4 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-white font-bold text-xs flex items-center gap-2 shadow-[var(--shadow)] transition-all cursor-pointer disabled:opacity-50"
             >
               {isSyncingAll ? (
                 <>
@@ -543,6 +549,50 @@ export const CareCalendar: React.FC = () => {
               <span className="bg-[var(--surface-muted)] px-3 py-1.5 rounded-lg border border-[var(--border)]">{currentMonth}</span>
             </div>
           </div>
+
+          {/* Firestore Cloud Garden Reminders */}
+          {(() => {
+            const flatCloudReminders = gardenPlants.flatMap((plant) =>
+              (gardenReminders[plant.id || ''] || []).map((rem) => ({
+                plant,
+                rem
+              }))
+            );
+            if (flatCloudReminders.length === 0) return null;
+            return (
+              <div className="space-y-2 pb-3 border-b border-[var(--border)]">
+                <div className="flex items-center justify-between text-xs font-bold text-[var(--primary)]">
+                  <span>Cloud Garden Reminders ({flatCloudReminders.length})</span>
+                  <span className="text-[10px] font-medium text-[#5A6D57]">Synced with My Garden & Guide</span>
+                </div>
+                {flatCloudReminders.map(({ plant, rem }) => {
+                  const due = rem.nextDue?.toDate ? rem.nextDue.toDate() : new Date(rem.nextDue);
+                  return (
+                    <div
+                      key={rem.id}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)]"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                          {plant.nickname || plant.name} — <span className="capitalize">{rem.type}</span>
+                        </div>
+                        <div className="text-[11px] text-[#425449]">
+                          Due: {isNaN(due.getTime()) ? 'Scheduled' : due.toLocaleDateString()} {rem.time ? `at ${rem.time}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => rem.id && plant.id && handleCompleteReminder(rem.id, plant.id, rem.type)}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-bold shrink-0 hover:opacity-95 cursor-pointer"
+                      >
+                        Complete & Log
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
           {/* Event Cards */}
           <div className="space-y-3">

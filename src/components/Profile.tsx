@@ -525,7 +525,7 @@ export const Profile: React.FC<ProfileProps> = ({
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         new Notification("🌿 Folicue System Check", {
           body: `Temporal care alerts online for ${activeTimezone}.`,
-          icon: '/logo.png'
+          icon: '/icon-192.png'
         });
       }
     } catch (err) {

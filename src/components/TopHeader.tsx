@@ -20,7 +20,6 @@ import {
   PanelLeftOpen
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 import { useVoice } from '../hooks/useVoice';
 import { DashboardPlant } from '../types/botanical';
@@ -35,7 +34,6 @@ interface TopHeaderProps {
   onToggleMobileSidebar?: () => void;
   gardenPlants?: DashboardPlant[];
   onSelectPlant?: (plant: DashboardPlant) => void;
-  onOpenAuthModal?: () => void;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
 }
@@ -50,11 +48,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onToggleMobileSidebar,
   gardenPlants = [],
   onSelectPlant,
-  onOpenAuthModal,
   isSidebarOpen = true,
   onToggleSidebar
 }) => {
-  const { user, isEmailVerified } = useAuth();
   const { notifications } = useNotifications();
   const [searchQuery, setSearchQuery] = useState('');
   const [showCityPicker, setShowCityPicker] = useState(false);
@@ -323,7 +319,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Right: Location, Weather, Notifications, Profile Avatar */}
+      {/* Right: Location, Weather, Notifications */}
       <div className="flex items-center gap-3 md:gap-4 shrink-0">
         {/* Location Dropdown */}
         <div className="relative">
@@ -387,33 +383,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-[var(--surface)]" />
           )}
         </button>
-
-        {/* Header Avatar / Auth Trigger */}
-        <div className="shrink-0">
-          {user ? (
-            <button
-              onClick={onOpenAuthModal}
-              className="relative rounded-full focus:outline-none focus:ring-2 focus:ring-[var(--primary)] cursor-pointer"
-              title={isEmailVerified ? `${user.displayName || user.email} (Verified)` : 'Click to complete email verification'}
-            >
-              <img 
-                src={user?.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'} 
-                alt="User avatar" 
-                className="w-8 h-8 rounded-full object-cover border border-[var(--border)]"
-              />
-              {!isEmailVerified && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-amber-500 border-2 border-[var(--surface)] rounded-full" />
-              )}
-            </button>
-          ) : (
-            <button
-              onClick={onOpenAuthModal}
-              className="px-4 py-1.5 rounded-[var(--radius-pill)] bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] font-bold text-xs transition-all shadow-sm cursor-pointer"
-            >
-              Sign In
-            </button>
-          )}
-        </div>
       </div>
     </header>
   );

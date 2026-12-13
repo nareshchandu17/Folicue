@@ -572,33 +572,33 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
   };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-6 text-[#202B26]">
       {/* Top Header Controls Bar */}
-      <div className="bg-[#0b1f16] border border-emerald-500/15 rounded-2xl p-4 md:p-5 shadow-xl">
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4 md:p-5 shadow-[var(--shadow)]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Room Preset Selector */}
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Compass className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-base font-bold text-white tracking-wide">
+              <Compass className="w-4 h-4 text-[#1B4332]" />
+              <h3 className="text-[16px] font-display font-bold text-[#202B26] tracking-wide">
                 Physical Room & Garden Simulator
               </h3>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#4D5E54]">
               Drag and place plants onto the spatial layout to calculate microclimate luminance and growth synergy.
             </p>
           </div>
 
           {/* Preset Buttons */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 hide-scrollbar">
             {ROOM_PRESETS.map((preset) => (
               <button
                 key={preset.id}
                 onClick={() => setSelectedPresetId(preset.id)}
                 className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer ${
                   selectedPresetId === preset.id
-                    ? 'bg-emerald-500 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.3)] font-bold'
-                    : 'bg-[#071610] hover:bg-[#0c2419] text-slate-300 border border-emerald-500/15'
+                    ? 'bg-[var(--primary)] text-[var(--surface)] shadow-sm font-bold'
+                    : 'bg-[var(--surface-muted)] hover:bg-[#EBF5EE] text-[#4D5E54] hover:text-[#202B26] border border-[var(--border)]'
                 }`}
               >
                 <span>{preset.icon}</span>
@@ -609,42 +609,42 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
         </div>
 
         {/* Room Info Strip & Score Badges */}
-        <div className="mt-4 pt-4 border-t border-emerald-500/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="bg-[#071610] border border-emerald-500/15 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Room Compatibility</span>
+        <div className="mt-4 pt-4 border-t border-[var(--border)] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-2.5">
+            <span className="text-[10px] text-[#4D5E54] block uppercase font-mono">Room Compatibility</span>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <span className={`text-base font-black ${
-                roomMetrics.overallScore >= 85 ? 'text-emerald-400' : 'text-amber-400'
+              <span className={`text-[16px] font-black ${
+                roomMetrics.overallScore >= 85 ? 'text-[#2C4718]' : 'text-amber-700'
               }`}>
                 {roomMetrics.overallScore}%
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 font-semibold">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EBF5EE] text-[#1B4332] font-semibold border border-[#D4E8DA]">
                 {roomMetrics.overallScore >= 85 ? 'Optimal' : 'Needs Adjustment'}
               </span>
             </div>
           </div>
 
-          <div className="bg-[#071610] border border-emerald-500/15 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Placed Plants</span>
+          <div className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-2.5">
+            <span className="text-[10px] text-[#4D5E54] block uppercase font-mono">Placed Plants</span>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="text-base font-black text-white">{placedPlants.length}</span>
-              <span className="text-[10px] text-slate-400">/ {currentPreset.dimensions.rows * currentPreset.dimensions.cols} slots</span>
+              <span className="text-[16px] font-black text-[#202B26]">{placedPlants.length}</span>
+              <span className="text-[10px] text-[#4D5E54]">/ {currentPreset.dimensions.rows * currentPreset.dimensions.cols} slots</span>
             </div>
           </div>
 
-          <div className="bg-[#071610] border border-emerald-500/15 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Solar Orientation</span>
-            <div className="flex items-center gap-1.5 mt-0.5 text-slate-200 font-bold">
-              <Sun className="w-3.5 h-3.5 text-amber-400" />
+          <div className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-2.5">
+            <span className="text-[10px] text-[#4D5E54] block uppercase font-mono">Solar Orientation</span>
+            <div className="flex items-center gap-1.5 mt-0.5 text-[#202B26] font-bold">
+              <Sun className="w-3.5 h-3.5 text-amber-600" />
               <span>{currentPreset.defaultOrientation} Exposure</span>
             </div>
           </div>
 
-          <div className="bg-[#071610] border border-emerald-500/15 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 block uppercase font-mono">Base Microclimate</span>
-            <div className="flex items-center gap-2 mt-0.5 text-slate-300">
-              <span className="flex items-center gap-1"><Thermometer className="w-3 h-3 text-emerald-400" />{currentPreset.baseTemp}</span>
-              <span className="flex items-center gap-1"><Droplets className="w-3 h-3 text-cyan-400" />{currentPreset.baseHumidity}</span>
+          <div className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-2.5">
+            <span className="text-[10px] text-[#4D5E54] block uppercase font-mono">Base Microclimate</span>
+            <div className="flex items-center gap-2 mt-0.5 text-[#202B26] font-medium">
+              <span className="flex items-center gap-1"><Thermometer className="w-3 h-3 text-[#1B4332]" />{currentPreset.baseTemp}</span>
+              <span className="flex items-center gap-1"><Droplets className="w-3 h-3 text-[#1B4332]" />{currentPreset.baseHumidity}</span>
             </div>
           </div>
         </div>
@@ -655,22 +655,22 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
         {/* LEFT / CENTER: The Interactive Spatial Grid Canvas */}
         <div className="lg:col-span-3 space-y-4">
           {/* Spatial Grid Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b1f16] border border-emerald-500/15 rounded-xl px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-4 py-2.5 text-xs shadow-sm">
             {/* Time of Day Sun Sim Slider */}
             <div className="flex items-center gap-2">
-              <span className="text-slate-400 text-[11px] font-semibold flex items-center gap-1">
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-[#4D5E54] text-[11px] font-semibold flex items-center gap-1">
+                <Sun className="w-3.5 h-3.5 text-amber-600" />
                 Sun Position:
               </span>
-              <div className="inline-flex rounded-lg bg-[#070f0b] p-0.5 border border-emerald-900/40">
+              <div className="inline-flex rounded-lg bg-[var(--surface-muted)] p-0.5 border border-[var(--border)]">
                 {(['morning', 'noon', 'afternoon', 'night'] as const).map(time => (
                   <button
                     key={time}
                     onClick={() => setTimeOfDay(time)}
                     className={`px-2.5 py-1 rounded-md text-[10px] font-bold capitalize transition-all cursor-pointer ${
-                      timeOfDay === time 
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm' 
-                        : 'text-slate-400 hover:text-slate-200'
+                      timeOfDay === time
+                        ? 'bg-[var(--warning-bg)] text-amber-800 border border-amber-300 shadow-sm'
+                        : 'text-[#4D5E54] hover:text-[#202B26]'
                     }`}
                   >
                     {time}
@@ -684,9 +684,9 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
               <button
                 onClick={() => setShowHeatmap(!showHeatmap)}
                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  showHeatmap 
-                    ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40' 
-                    : 'bg-[#070f0b] text-slate-400 border-emerald-900/30'
+                  showHeatmap
+                    ? 'bg-[#EBF5EE] text-[#1B4332] border-[#D4E8DA]'
+                    : 'bg-[var(--surface-muted)] text-[#4D5E54] border-[var(--border)]'
                 }`}
                 title="Toggle Sunlight Heatmap Overlay"
               >
@@ -696,16 +696,16 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
 
               <button
                 onClick={handleAutoOptimize}
-                className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                 title="AI Automatically positions each plant to its ideal light spot"
               >
-                <Sparkles className="w-3 h-3 text-emerald-300" />
+                <Sparkles className="w-3 h-3" />
                 <span>Auto-Arrange</span>
               </button>
 
               <button
                 onClick={handleClearGrid}
-                className="p-1 text-slate-400 hover:text-red-400 transition-colors cursor-pointer"
+                className="p-1.5 text-[#4D5E54] hover:text-rose-600 transition-colors cursor-pointer"
                 title="Clear all placed items"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -714,30 +714,30 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
           </div>
 
           {/* SPATIAL ROOM GRID CANVAS CONTAINER */}
-          <div className="relative bg-[#071610] border-2 border-emerald-500/15 rounded-2xl p-4 md:p-6 shadow-2xl overflow-hidden min-h-[460px] flex flex-col justify-between select-none">
+          <div className="relative bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4 md:p-6 shadow-[var(--shadow)] overflow-hidden min-h-[460px] flex flex-col justify-between select-none">
             {/* Top Room Edge Marker (e.g. South Window / Patio Boundary) */}
             {currentPreset.windowPosition === 'top' && (
-              <div className="mb-4 w-full py-1.5 px-4 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-400/25 to-amber-500/10 border border-amber-400/30 flex items-center justify-between text-[11px] font-mono text-amber-200">
+              <div className="mb-4 w-full py-2 px-4 rounded-xl bg-[var(--warning-bg)] border border-amber-200 flex items-center justify-between text-[11px] font-mono text-amber-900">
                 <div className="flex items-center gap-1.5">
-                  <Sun className="w-4 h-4 text-amber-400 animate-spin" style={{ animationDuration: '12s' }} />
-                  <span className="font-bold">☀️ PRIMARY SOUTH-FACING WINDOW (800+ FC)</span>
+                  <Sun className="w-4 h-4 text-amber-600" />
+                  <span className="font-bold">PRIMARY SOUTH-FACING WINDOW (800+ FC)</span>
                 </div>
-                <span className="text-[10px] text-amber-300/70 uppercase">Direct Light Zone</span>
+                <span className="text-[10px] text-amber-800 uppercase font-bold">Direct Light Zone</span>
               </div>
             )}
 
             {currentPreset.windowPosition === 'all' && (
-              <div className="mb-4 w-full py-1.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500/15 via-emerald-400/20 to-cyan-500/15 border border-emerald-400/30 flex items-center justify-between text-[11px] font-mono text-emerald-200">
+              <div className="mb-4 w-full py-2 px-4 rounded-xl bg-[#EBF5EE] border border-[#D4E8DA] flex items-center justify-between text-[11px] font-mono text-[#1B4332]">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span className="font-bold">🌿 360° GREENHOUSE SOLAR GLASS APERTURE</span>
+                  <Sparkles className="w-4 h-4 text-[#1B4332]" />
+                  <span className="font-bold">360° GREENHOUSE SOLAR GLASS APERTURE</span>
                 </div>
-                <span className="text-[10px] text-emerald-300/80">Full Immersion</span>
+                <span className="text-[10px] font-bold uppercase">Full Immersion</span>
               </div>
             )}
 
             {/* Grid Surface Matrix */}
-            <div 
+            <div
               className="grid gap-3 w-full my-auto transition-all"
               style={{
                 gridTemplateColumns: `repeat(${currentPreset.dimensions.cols}, minmax(0, 1fr))`
@@ -756,28 +756,28 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                     const comp = placedPlant ? evaluateCompatibility(placedPlant, r, c) : null;
 
                     // Determine background shade based on sunlight heatmap
-                    let heatmapBg = 'bg-[#0d1e15]/60';
-                    let heatmapBorder = 'border-emerald-900/30';
+                    let heatmapBg = 'bg-[var(--surface-muted)]';
+                    let heatmapBorder = 'border-[var(--border)]';
 
                     if (showHeatmap) {
                       if (cellClimate.category === 'full-sun') {
-                        heatmapBg = 'bg-amber-950/25 hover:bg-amber-950/40';
-                        heatmapBorder = 'border-amber-500/30 hover:border-amber-400/60';
+                        heatmapBg = 'bg-amber-50 hover:bg-amber-100/70';
+                        heatmapBorder = 'border-amber-200 hover:border-amber-400';
                       } else if (cellClimate.category === 'bright-indirect') {
-                        heatmapBg = 'bg-emerald-950/30 hover:bg-emerald-950/50';
-                        heatmapBorder = 'border-emerald-500/30 hover:border-emerald-400/60';
+                        heatmapBg = 'bg-[#EBF5EE] hover:bg-[var(--primary-soft)]';
+                        heatmapBorder = 'border-[#D4E8DA] hover:border-[var(--primary)]';
                       } else if (cellClimate.category === 'medium-light') {
-                        heatmapBg = 'bg-teal-950/20 hover:bg-teal-950/35';
-                        heatmapBorder = 'border-teal-700/25 hover:border-teal-500/50';
+                        heatmapBg = 'bg-[var(--surface-muted)] hover:bg-[#EBF5EE]';
+                        heatmapBorder = 'border-[var(--border)] hover:border-[#D4E8DA]';
                       } else {
-                        heatmapBg = 'bg-slate-900/40 hover:bg-slate-900/60';
-                        heatmapBorder = 'border-slate-800/40 hover:border-slate-700/60';
+                        heatmapBg = 'bg-slate-100/80 hover:bg-slate-200/70';
+                        heatmapBorder = 'border-slate-200 hover:border-slate-300';
                       }
                     }
 
                     if (isDragTarget) {
-                      heatmapBg = 'bg-emerald-500/30 scale-[1.03] shadow-[0_0_20px_rgba(16,185,129,0.4)]';
-                      heatmapBorder = 'border-emerald-400';
+                      heatmapBg = 'bg-[var(--primary-soft)] scale-[1.03] shadow-md';
+                      heatmapBorder = 'border-[var(--primary)]';
                     }
 
                     return (
@@ -787,16 +787,16 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                         onDragLeave={handleDragLeaveCell}
                         onDrop={(e) => handleDropOnCell(e, r, c)}
                         onClick={() => handleCellClick(r, c)}
-                        className={`aspect-square rounded-xl border p-1.5 relative flex flex-col justify-between transition-all cursor-pointer group ${heatmapBg} ${heatmapBorder}`}
+                        className={`min-h-[88px] sm:min-h-[96px] rounded-xl border p-1.5 relative flex flex-col justify-between transition-all cursor-pointer group ${heatmapBg} ${heatmapBorder}`}
                       >
                         {/* Cell Light Level Tag / Heatmap Indicator */}
-                        <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 pointer-events-none">
-                          <span className="opacity-40">{r},{c}</span>
+                        <div className="flex items-center justify-between text-[9px] font-mono text-[#4D5E54] pointer-events-none">
+                          <span className="opacity-50">{r},{c}</span>
                           {showHeatmap && (
-                            <span className={`px-1 rounded ${
-                              cellClimate.category === 'full-sun' ? 'text-amber-300' :
-                              cellClimate.category === 'bright-indirect' ? 'text-emerald-300' :
-                              cellClimate.category === 'medium-light' ? 'text-teal-300' : 'text-slate-400'
+                            <span className={`px-1 rounded font-semibold ${
+                              cellClimate.category === 'full-sun' ? 'text-amber-800' :
+                              cellClimate.category === 'bright-indirect' ? 'text-[#1B4332]' :
+                              'text-[#4D5E54]'
                             }`}>
                               {cellClimate.fcValue} fc
                             </span>
@@ -809,29 +809,29 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                             layoutId={`plant-token-${placedPlant.id}`}
                             draggable
                             onDragStart={() => handleDragStart(placedPlant.id)}
-                            className="relative w-full flex-1 flex flex-col items-center justify-center p-1 rounded-lg bg-black/50 border border-white/10 hover:border-emerald-400 shadow-md group-hover:scale-105 transition-all"
+                            className="relative w-full min-w-0 flex-1 flex flex-col items-center justify-center p-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--primary)] shadow-sm transition-all overflow-hidden"
                           >
-                            <div className="relative w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden border-2 border-emerald-400 shadow-sm shrink-0">
-                              <img 
-                                src={placedPlant.imageUrl} 
-                                alt={placedPlant.name} 
+                            <div className="relative w-8 h-8 md:w-9 md:h-9 rounded-full overflow-hidden border-2 border-[var(--primary)] shadow-sm shrink-0">
+                              <img
+                                src={placedPlant.imageUrl}
+                                alt={placedPlant.name}
                                 className="w-full h-full object-cover"
                               />
                             </div>
 
-                            <p className="text-[10px] md:text-[11px] font-bold text-white truncate max-w-full text-center mt-1 leading-tight">
+                            <p className="text-[10px] font-bold text-[#202B26] truncate w-full text-center mt-1 leading-tight px-0.5">
                               {placedPlant.nickname || placedPlant.name.split(' ')[0]}
                             </p>
 
                             {/* Compatibility Dot Badge */}
                             {comp && (
-                              <div 
-                                className={`absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-black shadow-md ${
-                                  comp.status === 'perfect' 
-                                    ? 'bg-emerald-500 text-slate-950' 
+                              <div
+                                className={`absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-black shadow-sm ${
+                                  comp.status === 'perfect'
+                                    ? 'bg-[var(--primary)] text-[var(--surface)]'
                                     : comp.status === 'good'
-                                    ? 'bg-teal-500 text-slate-950'
-                                    : 'bg-amber-500 text-slate-950 animate-pulse'
+                                    ? 'bg-[#1B4332] text-white'
+                                    : 'bg-amber-500 text-white animate-pulse'
                                 }`}
                                 title={comp.message}
                               >
@@ -841,21 +841,21 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                           </motion.div>
                         ) : (
                           /* EMPTY CELL INTERACTION HINT */
-                          <div className="flex-1 flex flex-col items-center justify-center text-slate-600 group-hover:text-emerald-400 transition-colors">
+                          <div className="flex-1 flex flex-col items-center justify-center text-[#4D5E54] group-hover:text-[#1B4332] transition-colors">
                             {hasGrowLight && (
-                              <div className="flex items-center gap-1 text-[10px] text-amber-300 font-bold">
+                              <div className="flex items-center gap-1 text-[10px] text-amber-700 font-bold">
                                 <Lightbulb className="w-3.5 h-3.5" />
                                 <span>Lamp</span>
                               </div>
                             )}
                             {hasHumidifier && (
-                              <div className="flex items-center gap-1 text-[10px] text-cyan-300 font-bold">
+                              <div className="flex items-center gap-1 text-[10px] text-[#1B4332] font-bold">
                                 <Droplets className="w-3.5 h-3.5" />
                                 <span>Mist</span>
                               </div>
                             )}
                             {!hasGrowLight && !hasHumidifier && (
-                              <Plus className="w-3.5 h-3.5 opacity-30 group-hover:opacity-100 group-hover:scale-125 transition-all" />
+                              <Plus className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:scale-125 transition-all" />
                             )}
                           </div>
                         )}
@@ -867,7 +867,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                               e.stopPropagation();
                               handleRemovePlantFromGrid(placedPlant.id);
                             }}
-                            className="absolute -bottom-1 -right-1 p-1 bg-red-950 text-red-300 rounded-full border border-red-500/40 opacity-0 group-hover:opacity-100 hover:scale-110 transition-all cursor-pointer z-10"
+                            className="absolute -bottom-1 -right-1 p-1 bg-rose-50 text-rose-600 rounded-full border border-rose-200 opacity-0 group-hover:opacity-100 hover:scale-110 transition-all cursor-pointer z-10 shadow-sm"
                             title="Remove from grid"
                           >
                             <Trash2 className="w-2.5 h-2.5" />
@@ -881,15 +881,15 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
             </div>
 
             {/* Bottom Room Boundary Marker */}
-            <div className="mt-4 pt-2 border-t border-emerald-900/20 flex items-center justify-between text-[11px] text-slate-400">
+            <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4D5E54]">
               <span className="flex items-center gap-1.5 font-mono">
-                <Compass className="w-3.5 h-3.5 text-emerald-400" />
+                <Compass className="w-3.5 h-3.5 text-[#1B4332]" />
                 Floor Dimension: {currentPreset.dimensions.cols * 3}ft × {currentPreset.dimensions.rows * 3}ft Spatial Envelope
               </span>
-              <div className="flex items-center gap-3 text-[10px]">
-                <span className="flex items-center gap-1 text-amber-300">● Full Sun</span>
-                <span className="flex items-center gap-1 text-emerald-300">● Bright Indirect</span>
-                <span className="flex items-center gap-1 text-slate-400">● Low Light</span>
+              <div className="flex items-center gap-3 text-[10px] font-semibold">
+                <span className="flex items-center gap-1 text-amber-700">● Full Sun</span>
+                <span className="flex items-center gap-1 text-[#1B4332]">● Bright Indirect</span>
+                <span className="flex items-center gap-1 text-[#4D5E54]">● Low Light</span>
               </div>
             </div>
           </div>
@@ -898,28 +898,28 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
         {/* RIGHT SIDEBAR: Plant Dock Tray & Microclimate Toolset */}
         <div className="space-y-4 flex flex-col justify-between">
           {/* Plant Dock Card */}
-          <div className="bg-[#0b1f16] border border-emerald-500/15 rounded-2xl p-4 shadow-xl space-y-3 flex-1 flex flex-col">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4 shadow-[var(--shadow)] space-y-3 flex-1 flex flex-col">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                <LayoutGrid className="w-3.5 h-3.5 text-emerald-400" />
+              <h4 className="text-xs font-bold text-[#202B26] uppercase tracking-wider flex items-center gap-1.5">
+                <LayoutGrid className="w-3.5 h-3.5 text-[#1B4332]" />
                 <span>Plants Tray</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px]">
+                <span className="px-2 py-0.5 rounded-full bg-[#EBF5EE] text-[#1B4332] border border-[#D4E8DA] text-[10px]">
                   {unplacedPlants.length} available
                 </span>
               </h4>
             </div>
 
-            <p className="text-[11px] text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-[#4D5E54] leading-relaxed">
               Drag any card onto a grid tile, or click a card then tap an empty tile.
             </p>
 
             {/* Available Plants List */}
-            <div className="space-y-2 overflow-y-auto max-h-[340px] pr-1 scrollbar-none flex-1">
+            <div className="space-y-2 overflow-y-auto max-h-[340px] pr-1 hide-scrollbar flex-1">
               {availablePlants.length === 0 ? (
-                <div className="py-8 px-4 text-center rounded-xl bg-[#06120c] border border-emerald-900/30 space-y-2">
-                  <LayoutGrid className="w-6 h-6 text-emerald-500/40 mx-auto" />
-                  <p className="text-xs font-bold text-slate-300">No Specimens Available</p>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                <div className="py-8 px-4 text-center rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-2">
+                  <LayoutGrid className="w-6 h-6 text-[#4D5E54] mx-auto" />
+                  <p className="text-xs font-bold text-[#202B26]">No Specimens Available</p>
+                  <p className="text-[11px] text-[#4D5E54] leading-relaxed">
                     Identify or save a plant to position and calculate microclimate synergy on this floor plan.
                   </p>
                 </div>
@@ -941,29 +941,29 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                           setSelectedPlantIdForPlacement(isSelected ? null : plant.id);
                         }
                       }}
-                      whileHover={{ scale: 1.02 }}
+                      whileHover={{ scale: 1.01 }}
                       className={`p-2.5 rounded-xl border flex items-center gap-3 transition-all cursor-grab active:cursor-grabbing ${
                         isSelected
-                          ? 'bg-emerald-950/80 border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.3)]'
+                          ? 'bg-[var(--primary-soft)] border-[var(--primary)] shadow-sm'
                           : isPlaced
-                          ? 'bg-[#060e0a]/60 border-emerald-900/20 opacity-60'
-                          : 'bg-[#0d1e15] hover:bg-[#12291d] border-emerald-900/40 text-white'
+                          ? 'bg-[var(--surface-muted)] border-[var(--border)] opacity-60'
+                          : 'bg-[var(--surface-muted)] hover:bg-[#EBF5EE] border-[var(--border)] text-[#202B26]'
                       }`}
                     >
-                      <img 
-                        src={plant.imageUrl} 
-                        alt={plant.name} 
-                        className="w-10 h-10 rounded-lg object-cover border border-emerald-500/30 shrink-0"
+                      <img
+                        src={plant.imageUrl}
+                        alt={plant.name}
+                        className="w-10 h-10 rounded-lg object-cover border border-[var(--border)] shrink-0"
                       />
 
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-white truncate">{plant.nickname || plant.name}</p>
-                        <p className="text-[10px] text-slate-400 truncate italic">{plant.scientificName}</p>
+                        <p className="text-xs font-bold text-[#202B26] truncate">{plant.nickname || plant.name}</p>
+                        <p className="text-[10px] text-[#4D5E54] truncate italic">{plant.scientificName}</p>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className={`text-[9px] px-1.5 py-0.2 rounded font-semibold ${
-                            plant.lightNeed === 'full-sun' ? 'bg-amber-500/20 text-amber-300' :
-                            plant.lightNeed === 'bright-indirect' ? 'bg-emerald-500/20 text-emerald-300' :
-                            'bg-slate-700/40 text-slate-300'
+                          <span className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                            plant.lightNeed === 'full-sun' ? 'bg-[var(--warning-bg)] text-amber-800' :
+                            plant.lightNeed === 'bright-indirect' ? 'bg-[#EBF5EE] text-[#1B4332]' :
+                            'bg-slate-200/70 text-[#4D5E54]'
                           }`}>
                             {plant.lightNeed.replace('-', ' ')}
                           </span>
@@ -971,7 +971,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                       </div>
 
                       {isPlaced && (
-                        <span className="text-[10px] font-bold text-emerald-400 px-2 py-0.5 rounded-md bg-emerald-950 border border-emerald-800/40">
+                        <span className="text-[10px] font-bold text-[#1B4332] px-2 py-0.5 rounded-md bg-[#EBF5EE] border border-[#D4E8DA]">
                           Placed
                         </span>
                       )}
@@ -983,18 +983,18 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
           </div>
 
           {/* Environmental Add-on Tools (Grow Lamps / Humidifiers) */}
-          <div className="bg-[#0b1712] border border-emerald-900/40 rounded-2xl p-4 shadow-xl space-y-2">
-            <h5 className="text-[11px] font-bold text-slate-300 uppercase font-mono">Microclimate Tools</h5>
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-component)] p-4 shadow-sm space-y-2">
+            <h5 className="text-[11px] font-bold text-[#4D5E54] uppercase font-mono">Microclimate Tools</h5>
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setToolMode(toolMode === 'growlight' ? 'plant' : 'growlight')}
                 className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   toolMode === 'growlight'
-                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                    : 'bg-[#0d1e15] border-emerald-900/30 text-slate-300 hover:bg-[#12291d]'
+                    ? 'bg-[var(--warning-bg)] border-amber-300 text-amber-800'
+                    : 'bg-[var(--surface-muted)] border-[var(--border)] text-[#202B26] hover:bg-[#EBF5EE]'
                 }`}
               >
-                <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
+                <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
                 <span>+ Grow Lamp</span>
               </button>
 
@@ -1002,11 +1002,11 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                 onClick={() => setToolMode(toolMode === 'humidifier' ? 'plant' : 'humidifier')}
                 className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   toolMode === 'humidifier'
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
-                    : 'bg-[#0d1e15] border-emerald-900/30 text-slate-300 hover:bg-[#12291d]'
+                    ? 'bg-[#EBF5EE] border-[#D4E8DA] text-[#1B4332]'
+                    : 'bg-[var(--surface-muted)] border-[var(--border)] text-[#202B26] hover:bg-[#EBF5EE]'
                 }`}
               >
-                <Droplets className="w-3.5 h-3.5 text-cyan-400" />
+                <Droplets className="w-3.5 h-3.5 text-[#1B4332]" />
                 <span>+ Humidifier</span>
               </button>
             </div>
@@ -1021,7 +1021,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setInspectingPlant(null)}
           >
             <motion.div
@@ -1029,23 +1029,23 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 15 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-[#0b1f16] border border-emerald-500/30 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4 text-white"
+              className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 max-w-md w-full shadow-2xl space-y-4 text-[#202B26]"
             >
               <div className="flex items-start gap-4">
-                <img 
-                  src={inspectingPlant.imageUrl} 
-                  alt={inspectingPlant.name} 
-                  className="w-20 h-20 rounded-xl object-cover border-2 border-emerald-500/40 shadow-lg"
+                <img
+                  src={inspectingPlant.imageUrl}
+                  alt={inspectingPlant.name}
+                  className="w-20 h-20 rounded-xl object-cover border border-[var(--border)] shadow-sm"
                 />
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-white truncate">{inspectingPlant.nickname || inspectingPlant.name}</h3>
-                  <p className="text-xs text-slate-400 italic">{inspectingPlant.scientificName}</p>
-                  
+                  <h3 className="text-lg font-display font-bold text-[#202B26] truncate">{inspectingPlant.nickname || inspectingPlant.name}</h3>
+                  <p className="text-xs text-[#4D5E54] italic">{inspectingPlant.scientificName}</p>
+
                   <div className="flex items-center gap-2 mt-2">
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EBF5EE] text-[#1B4332] border border-[#D4E8DA] text-xs font-bold">
                       Grid Spot: ({inspectingPlant.row}, {inspectingPlant.col})
                     </span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-[#4D5E54] font-medium">
                       Health: {inspectingPlant.healthScore || 90}%
                     </span>
                   </div>
@@ -1056,19 +1056,19 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
               {(() => {
                 const comp = evaluateCompatibility(inspectingPlant, inspectingPlant.row, inspectingPlant.col);
                 return (
-                  <div className="p-3 rounded-xl bg-[#08120d] border border-emerald-900/40 space-y-1.5 text-xs">
+                  <div className="p-3.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] space-y-1.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-300">Botanical Synergy Score</span>
+                      <span className="font-bold text-[#202B26]">Botanical Synergy Score</span>
                       <span className={`font-black ${
-                        comp.status === 'perfect' ? 'text-emerald-400' : 'text-amber-400'
+                        comp.status === 'perfect' ? 'text-[#2C4718]' : 'text-amber-700'
                       }`}>
                         {comp.matchScore}% Match
                       </span>
                     </div>
-                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                    <p className="text-[#4D5E54] text-[11px] leading-relaxed">
                       {comp.message}
                     </p>
-                    <div className="pt-1.5 border-t border-emerald-900/30 flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                    <div className="pt-1.5 border-t border-[var(--border)] flex items-center justify-between text-[10px] text-[#4D5E54] font-mono">
                       <span>Light: {comp.climate.fcValue} Foot-Candles</span>
                       <span>Category: {comp.climate.category.toUpperCase()}</span>
                     </div>
@@ -1083,7 +1083,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
                     if (onWaterPlant) onWaterPlant(inspectingPlant.id);
                     setInspectingPlant(null);
                   }}
-                  className="flex-1 py-2 rounded-xl bg-cyan-900/40 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Droplets className="w-3.5 h-3.5" />
                   <span>Water Plant</span>
@@ -1091,7 +1091,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
 
                 <button
                   onClick={() => handleRemovePlantFromGrid(inspectingPlant.id)}
-                  className="py-2 px-3 rounded-xl bg-red-950/40 hover:bg-red-950/60 border border-red-500/40 text-red-300 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Unplace</span>
@@ -1099,7 +1099,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
 
                 <button
                   onClick={() => setInspectingPlant(null)}
-                  className="py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+                  className="py-2.5 px-4 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--border)] text-[#202B26] text-xs font-bold cursor-pointer"
                 >
                   Done
                 </button>
@@ -1116,9 +1116,9 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 5 }}
-            className="fixed bottom-6 right-6 z-50 px-4 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/50 shadow-2xl flex items-center gap-2 text-emerald-200 text-xs backdrop-blur-md"
+            className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--accent-strong)] shadow-[var(--shadow)] flex items-center gap-2 text-[#202B26] text-xs"
           >
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-[#1B4332]" />
             <span>Room & Garden layout saved successfully!</span>
           </motion.div>
         )}

@@ -34,12 +34,11 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
       <header className="sticky top-0 z-50 glass-panel border-b border-green-400/10 px-4 py-3">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 group cursor-pointer" onClick={() => setActiveTab('identify')}>
-            <div className="bg-gradient-to-br from-green-400 to-teal-500 p-2 rounded-xl text-void shadow-glow-green group-hover:shadow-[0_0_50px_rgba(34,197,94,0.5)] transition-all duration-300 transform group-hover:scale-105">
-              <Leaf className="w-5 h-5" />
-            </div>
-            <h1 className="text-xl md:text-2xl font-display tracking-wide font-bold bg-clip-text text-transparent bg-gradient-to-r from-green-300 to-teal-300">
-              Folicue
-            </h1>
+            <img
+              src="/logo-light.svg"
+              alt="Folicue"
+              className="h-8 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
+            />
           </div>
           
           <nav className="hidden md:flex gap-1 bg-surface/50 border border-green-400/5 p-1.5 rounded-2xl overflow-x-auto mx-4 flex-1 sm:flex-none hide-scrollbar shadow-inner backdrop-blur-md relative">
@@ -120,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
             ) : (
               <button
                  onClick={handleSignIn}
-                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-void bg-gradient-to-r from-green-400 to-teal-400 hover:from-green-300 hover:to-teal-300 transition-colors flex-shrink-0 shadow-[0_0_20px_rgba(34,197,94,0.4)]"
+                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-[#0f1f14] bg-gradient-to-r from-green-400 to-teal-400 hover:from-green-300 hover:to-teal-300 transition-colors flex-shrink-0 shadow-[0_0_20px_rgba(34,197,94,0.4)]"
               >
                 <LogIn className="w-4 h-4" />
                 <span className="hidden sm:inline text-xs font-black uppercase tracking-wider">Sign In</span>

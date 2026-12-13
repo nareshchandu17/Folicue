@@ -11,16 +11,18 @@ export interface DashboardPlant {
   name: string;
   scientificName: string;
   nickname?: string;
-  matchScore: number;
-  confidence: 'High Confidence' | 'Medium Confidence' | 'Low Confidence';
+  matchScore?: number;
+  confidence?: 'High Confidence' | 'Medium Confidence' | 'Low Confidence' | 'Reference Guide';
   imageUrl: string;
   galleryImages: string[];
-  healthScore: number;
+  healthScore: number | null;
+  assessmentStatus?: 'assessed' | 'unassessed';
+  source?: 'guide' | 'scan' | 'manual';
   vigorIndexLabel: string;
   mood: string;
-  hydrationStatus: 'Optimal' | 'Excellent' | 'Dry' | 'Overwatered';
-  pathologyRisk: 'Low Risk' | 'Minimal' | 'Moderate' | 'High Risk';
-  neuralStress: 'Minimal' | 'None' | 'Moderate' | 'High';
+  hydrationStatus: 'Optimal' | 'Excellent' | 'Dry' | 'Overwatered' | 'Unassessed';
+  pathologyRisk: 'Low Risk' | 'Minimal' | 'Moderate' | 'High Risk' | 'Unassessed';
+  neuralStress: 'Minimal' | 'None' | 'Moderate' | 'High' | 'Unassessed';
   growthHistory?: GrowthMeasurement[];
   aiAssessment: {
     mood: string;

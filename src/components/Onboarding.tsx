@@ -141,7 +141,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
               <button 
                 onClick={handleEnableNotifications}
                 disabled={isRequestingNotifs}
-                className="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-blue-500 to-teal-400 text-void font-bold text-lg hover:from-blue-400 hover:to-teal-300 transition-all shadow-[0_0_30px_rgba(59,130,246,0.3)] hover:shadow-[0_0_50px_rgba(59,130,246,0.5)] hover:-translate-y-1 flex items-center justify-center gap-2"
+                className="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-blue-500 to-teal-400 text-[#0f1f14] font-bold text-lg hover:from-blue-400 hover:to-teal-300 transition-all shadow-[0_0_30px_rgba(59,130,246,0.3)] hover:shadow-[0_0_50px_rgba(59,130,246,0.5)] hover:-translate-y-1 flex items-center justify-center gap-2"
               >
                 {isRequestingNotifs ? 'Enabling...' : 'Enable Notifications'}
                 {!isRequestingNotifs && <Bell className="w-5 h-5 ml-1" />}
@@ -157,7 +157,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
           ) : (
             <button 
               onClick={handleNext}
-              className="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-green-500 to-teal-500 text-void font-bold text-lg hover:from-green-400 hover:to-teal-400 transition-all shadow-[0_0_30px_rgba(34,197,94,0.3)] hover:shadow-[0_0_50px_rgba(34,197,94,0.5)] hover:-translate-y-1 flex items-center justify-center gap-2"
+              className="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-green-500 to-teal-500 text-[#0f1f14] font-bold text-lg hover:from-green-400 hover:to-teal-400 transition-all shadow-[0_0_30px_rgba(34,197,94,0.3)] hover:shadow-[0_0_50px_rgba(34,197,94,0.5)] hover:-translate-y-1 flex items-center justify-center gap-2"
             >
               Continue
               <ChevronRight className="w-5 h-5 ml-1" />

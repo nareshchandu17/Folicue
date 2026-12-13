@@ -634,7 +634,7 @@ export const SeasonalAdviceWidget: React.FC<SeasonalAdviceWidgetProps> = ({
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
                 <div className="flex items-center gap-2">
                   <MapPin className="w-5 h-5 text-[var(--primary)]" />
-                  <h3 className="text-base font-bold text-[var(--text-primary)]">Select Climate Location</h3>
+                  <h3 className="text-[16px] font-bold text-[var(--text-primary)]">Select Climate Location</h3>
                 </div>
                 <button
                   onClick={() => setIsLocationModalOpen(false)}

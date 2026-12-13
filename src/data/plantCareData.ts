@@ -1,9 +1,24 @@
 export type CareDifficulty = 'Beginner Friendly' | 'Easy Care' | 'Moderate';
 
+export type ReviewStatus = 'reference_cited' | 'editorial_draft' | 'needs_review';
+
+export interface EditorialMeta {
+  sourceTitle: string;
+  sourceUrl: string;
+  reviewStatus: ReviewStatus;
+  lastReviewed: string;
+  reviewer: string;
+  contentVersion: string;
+}
+
+export type PetToxicityLevel = 'non_toxic_known' | 'mild_irritant' | 'toxic' | 'unknown';
+
 export interface PlantSpeciesGuide {
   id: string;
   commonName: string;
   scientificName: string;
+  synonyms: string[];
+  commonSymptoms: string[];
   family: string;
   nativeHabitat: string;
   difficulty: CareDifficulty;
@@ -22,6 +37,10 @@ export interface PlantSpeciesGuide {
   };
   wateringGuidance: {
     routine: string;
+    estimatedRange: string;
+    moistureCheck: string;
+    exceptions: string[];
+    recommendedCheckIntervalDays: number;
     plainDescription: string;
     howToCheck: string;
     dangerSign: string;
@@ -39,14 +58,21 @@ export interface PlantSpeciesGuide {
   careTips: string[];
   toxicity: {
     isToxic: boolean;
-    details: string;
     petSafe: boolean;
+    catToxicity: PetToxicityLevel;
+    dogToxicity: PetToxicityLevel;
+    humanToxicity?: string;
+    details: string;
+    sourceTitle: string;
+    sourceUrl: string;
+    disclaimer: string;
   };
   advancedDetails: {
     botanicalFamily: string;
     growthHabit: string;
     propagationMethod: string;
   };
+  editorialMeta: EditorialMeta;
   tags: string[];
 }
 
@@ -62,6 +88,7 @@ export interface PlantProblemGuide {
   whatToAvoid: string[];
   whenToSeekHelp: string;
   relatedPlantIds: string[];
+  editorialMeta: EditorialMeta;
   tags: string[];
 }
 
@@ -79,24 +106,30 @@ export interface CareTopicGuide {
   }[];
   thingsToAvoid: string[];
   beginnerAdvice: string;
+  editorialMeta: EditorialMeta;
   tags: string[];
 }
+
+const DEFAULT_PET_DISCLAIMER =
+  'ASPCA and extension plant lists are not exhaustive and individual animal sensitivity varies. Keep unfamiliar plants out of reach and contact a veterinarian if ingestion is suspected.';
 
 export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
   {
     id: 'monstera',
     commonName: 'Monstera (Swiss Cheese Plant)',
     scientificName: 'Monstera deliciosa',
+    synonyms: ['Swiss Cheese Plant', 'Split-Leaf Philodendron', 'Hurricane Plant', 'Ceriman'],
+    commonSymptoms: ['yellow lower leaves', 'brown tips', 'leggy growth', 'no splits', 'root rot'],
     family: 'Araceae (Arum family)',
     nativeHabitat: 'Tropical rainforests of Southern Mexico and Central America',
     difficulty: 'Easy Care',
     imageUrl: 'https://images.unsplash.com/photo-1614594975525-e45190c55d0b?auto=format&fit=crop&w=800&q=80',
-    summary: 'Famous for its dramatic leaves that develop natural splits and holes as it grows. Extremely resilient and fast-growing when given good light.',
+    summary: 'Famous for its dramatic leaves that develop natural splits and holes as it grows. Resilient and fast-growing when given bright indirect light and airy soil.',
     quickSpecs: {
       light: 'Bright indirect sunlight',
-      water: 'Every 1 to 2 weeks',
+      water: 'Check soil (typically ~7–14 days)',
       soil: 'Chunky, airy potting mix',
-      humidity: 'Enjoys 50% or higher'
+      humidity: 'Prefers 50% or higher'
     },
     lightRequirement: {
       level: 'Bright, indirect sunlight',
@@ -104,7 +137,15 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
       idealSpot: 'Within 3 to 6 feet of an east-facing or shaded south-facing window.'
     },
     wateringGuidance: {
-      routine: 'Water when the top 2 to 3 inches feel dry',
+      routine: 'Check soil moisture before watering (not a fixed schedule)',
+      estimatedRange: 'Estimated range: roughly every 7–14 days in active growth, longer in winter',
+      moistureCheck: 'Push your finger or a wooden chopstick 2–3 inches into the mix. Water only when the top 2–3 inches feel dry and no damp soil clings.',
+      exceptions: [
+        'Low light or cool winter rooms slow water use significantly—wait longer between waterings.',
+        'Terracotta pots and chunky bark mixes dry faster than plastic pots with peat-heavy soil.',
+        'Large floor pots hold moisture deep at the bottom even when the surface looks dry.'
+      ],
+      recommendedCheckIntervalDays: 5,
       plainDescription: 'Test the soil before watering. Push your finger 2 inches into the soil. If it feels dry, water thoroughly until liquid drips from the drainage holes. Empty the saucer so the pot does not sit in water.',
       howToCheck: 'Use your finger or a wooden chopstick. If soil clings damply, wait another 2–3 days.',
       dangerSign: 'Yellow lower leaves accompanied by wet soil usually indicate overwatering.'
@@ -127,12 +168,26 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Toxic to cats and dogs if chewed or swallowed. Contains insoluble calcium oxalate crystals that can cause mouth and stomach irritation.'
+      catToxicity: 'toxic',
+      dogToxicity: 'toxic',
+      humanToxicity: 'Insoluble calcium oxalates can irritate mouth, tongue, and throat if chewed.',
+      details: 'Toxic to cats and dogs if chewed or swallowed. Contains insoluble calcium oxalate crystals that can cause oral irritation, drooling, and vomiting.',
+      sourceTitle: 'ASPCA Animal Poison Control — Split Leaf Philodendron / Monstera',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/split-leaf-philodendron',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Araceae',
       growthHabit: 'Hemiepiphytic climbing vine',
       propagationMethod: 'Stem cuttings taken just below a leaf node and aerial root, rooted in water or moist moss.'
+    },
+    editorialMeta: {
+      sourceTitle: 'Clemson Cooperative Extension — Houseplant Care & ASPCA',
+      sourceUrl: 'https://hgic.clemson.edu/factsheet/indoor-plants-watering/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['monstera', 'swiss cheese', 'deliciosa', 'tropical', 'large leaves', 'vine', 'splits', 'fenestrated']
   },
@@ -140,24 +195,34 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'snake_plant',
     commonName: 'Snake Plant (Mother-in-Law\'s Tongue)',
     scientificName: 'Dracaena trifasciata',
+    synonyms: ['Sansevieria trifasciata', 'Mother-in-Law\'s Tongue', 'Viper\'s Bowstring Hemp', 'Saint George\'s Sword'],
+    commonSymptoms: ['mushy base', 'wrinkled leaves', 'yellow leaves', 'leaning blades', 'root rot'],
     family: 'Asparagaceae (Asparagus family)',
     nativeHabitat: 'Tropical West Africa from Nigeria east to the Congo',
     difficulty: 'Beginner Friendly',
     imageUrl: 'https://images.unsplash.com/photo-1592150621744-aca64f48394a?auto=format&fit=crop&w=800&q=80',
-    summary: 'Nearly indestructible houseplant with upright, sword-like leaves. It forgives low light and weeks of forgotten waterings.',
+    summary: 'Resilient houseplant with upright, sword-like leaves. Tolerates lower light and infrequent watering when planted in fast-draining soil.',
     quickSpecs: {
       light: 'Low to bright indirect light',
-      water: 'Every 2 to 4 weeks (dry out 100%)',
+      water: 'Check soil (typically ~2–4+ wks; dry 100%)',
       soil: 'Gritty cactus or succulent mix',
       humidity: 'Average room humidity'
     },
     lightRequirement: {
       level: 'Adapts to almost any light',
-      plainDescription: 'Thrives in moderate to bright indirect light, but happily tolerates dim rooms and windowless offices.',
+      plainDescription: 'Thrives in moderate to bright indirect light, and tolerates lower-light rooms with slower growth.',
       idealSpot: 'Any corner with ambient light, from bedroom nightstands to bright living rooms.'
     },
     wateringGuidance: {
-      routine: 'Water very sparingly',
+      routine: 'Water only after soil dries completely from top to bottom',
+      estimatedRange: 'Estimated range: roughly every 2–4 weeks in bright warm rooms; every 4–6+ weeks in low light or winter',
+      moistureCheck: 'Lift the pot to check weight and probe deep into the soil with a wooden skewer; it must be completely dry all the way down.',
+      exceptions: [
+        'In low light or winter, water demand drops sharply—often once a month or less.',
+        'Avoid pouring water into the center of the leaf rosette, which can trap moisture and rot the crown.',
+        'Plastic pots retain moisture much longer than porous terracotta.'
+      ],
+      recommendedCheckIntervalDays: 10,
       plainDescription: 'The biggest threat to a Snake Plant is too much water. Wait until the soil is completely dry all the way to the bottom before watering again. In winter, you may only need to water once a month.',
       howToCheck: 'Pick up the pot. If it feels feather-light and the soil is bone dry, it is ready for water.',
       dangerSign: 'Soft, mushy, or wrinkled yellowing leaves at the base mean the plant is sitting in wet soil.'
@@ -180,12 +245,25 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Mildly toxic to dogs and cats if chewed. Can cause drooling, vomiting, or diarrhea due to saponins.'
+      catToxicity: 'mild_irritant',
+      dogToxicity: 'mild_irritant',
+      details: 'Mildly toxic to dogs and cats if chewed. Contains saponins that can cause nausea, drooling, vomiting, or diarrhea.',
+      sourceTitle: 'ASPCA Animal Poison Control — Snake Plant (Sansevieria)',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/snake-plant',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Asparagaceae (formerly Sansevieria)',
       growthHabit: 'Rhizomatous clumping succulent perennial',
       propagationMethod: 'Division of underground rhizomes or leaf blade cuttings in moist soil.'
+    },
+    editorialMeta: {
+      sourceTitle: 'Missouri Botanical Garden — Dracaena trifasciata & ASPCA',
+      sourceUrl: 'https://www.missouribotanicalgarden.org/PlantFinder/PlantFinderDetails.aspx?taxonid=282330',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['snake plant', 'sansevieria', 'mother in law', 'low light', 'drought tolerant', 'easy', 'bedroom']
   },
@@ -193,14 +271,16 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'pothos',
     commonName: 'Golden Pothos (Devil\'s Ivy)',
     scientificName: 'Epipremnum aureum',
+    synonyms: ['Devil\'s Ivy', 'Pothos', 'Money Plant', 'Taro Vine', 'Silver Vine'],
+    commonSymptoms: ['yellow leaves', 'drooping', 'brown leaf tips', 'loss of variegation', 'leggy vines'],
     family: 'Araceae (Arum family)',
     nativeHabitat: 'Mo\'orea in the Society Islands of French Polynesia',
     difficulty: 'Beginner Friendly',
     imageUrl: 'https://images.unsplash.com/photo-1596547609652-9cf5d8d76921?auto=format&fit=crop&w=800&q=80',
-    summary: 'The ultimate beginner vine with heart-shaped leaves splashed with gold. Grows quickly in hanging baskets or trailing along bookshelves.',
+    summary: 'An adaptable vine with heart-shaped leaves splashed with gold. Grows well in hanging baskets or trailing along shelves.',
     quickSpecs: {
       light: 'Low to bright indirect light',
-      water: 'Every 1 to 2 weeks',
+      water: 'Check soil (typically ~7–14 days)',
       soil: 'Standard potting soil',
       humidity: 'Average room air (40–60%)'
     },
@@ -210,8 +290,15 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
       idealSpot: 'On a high shelf, mantle, or hanging near a window.'
     },
     wateringGuidance: {
-      routine: 'Water when the top half of the soil feels dry',
-      plainDescription: 'Let the top 2 inches dry out between waterings. If the leaves droop slightly and look limp, the plant is telling you it is thirsty.',
+      routine: 'Water when the top 1–2 inches of soil feel dry',
+      estimatedRange: 'Estimated range: roughly every 7–14 days depending on light, pot size, and season',
+      moistureCheck: 'Insert your finger 2 inches into the soil. Water when the top half feels dry and the pot feels noticeably lighter.',
+      exceptions: [
+        'In dim rooms, Pothos uses water slowly; soggy soil causes yellowing lower leaves.',
+        'Hanging baskets near warm windows or vents dry out faster than shaded shelf pots.'
+      ],
+      recommendedCheckIntervalDays: 5,
+      plainDescription: 'Let the top 2 inches dry out between waterings. If the leaves droop slightly and look limp, check the soil—if dry, the plant is telling you it is thirsty.',
       howToCheck: 'Insert your finger into the soil. If the top half feels dry, give it water.',
       dangerSign: 'Yellow leaves with black stems signify soggy, waterlogged soil.'
     },
@@ -233,12 +320,25 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Toxic to pets if ingested. Contains calcium oxalate crystals which cause mouth swelling and irritation.'
+      catToxicity: 'toxic',
+      dogToxicity: 'toxic',
+      details: 'Toxic to cats and dogs if ingested. Contains insoluble calcium oxalate crystals which cause oral irritation, swelling, and vomiting.',
+      sourceTitle: 'ASPCA Animal Poison Control — Golden Pothos',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/golden-pothos',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Araceae',
       growthHabit: 'Evergreen trailing/climbing vine',
       propagationMethod: 'Single-node or multi-node stem cuttings rooted readily in plain water.'
+    },
+    editorialMeta: {
+      sourceTitle: 'University of Maryland Extension — Indoor Plant Care & ASPCA',
+      sourceUrl: 'https://extension.umd.edu/resource/watering-indoor-plants/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['pothos', 'devils ivy', 'trailing', 'vine', 'hanging', 'low light', 'easy care', 'beginner']
   },
@@ -246,14 +346,16 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'zz_plant',
     commonName: 'ZZ Plant (Zanzibar Gem)',
     scientificName: 'Zamioculcas zamiifolia',
+    synonyms: ['Zanzibar Gem', 'Eternity Plant', 'Aroid Palm', 'Zamioculcas'],
+    commonSymptoms: ['yellowing stems', 'mushy tubers', 'dropping leaflets', 'slow growth'],
     family: 'Araceae (Arum family)',
     nativeHabitat: 'Drought-prone forests and grasslands of Eastern Africa (Kenya to South Africa)',
     difficulty: 'Beginner Friendly',
     imageUrl: 'https://images.unsplash.com/photo-1632207691143-643e2a9a9361?auto=format&fit=crop&w=800&q=80',
-    summary: 'Features glossy, waxy leaves on arching stems that look polished. Underground potato-like tubers store water, making it extremely drought resistant.',
+    summary: 'Features glossy, waxy leaves on arching stems. Underground potato-like rhizomes store water, making it very drought tolerant.',
     quickSpecs: {
       light: 'Low light to bright indirect light',
-      water: 'Every 2 to 3 weeks (allow to dry completely)',
+      water: 'Check soil (typically ~2–3+ wks; dry out)',
       soil: 'Well-draining potting soil with perlite',
       humidity: 'Any indoor humidity'
     },
@@ -263,8 +365,15 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
       idealSpot: 'Office desks, bedrooms, dark hallways, or living room tables.'
     },
     wateringGuidance: {
-      routine: 'Water only when soil is bone dry',
-      plainDescription: 'Its underground tubers store water like a camel. It prefers being neglected rather than over-loved. Water thoroughly, then let it dry out completely.',
+      routine: 'Water only when soil is completely dry',
+      estimatedRange: 'Estimated range: roughly every 2–3 weeks in bright rooms; every 4–6 weeks in low light or winter',
+      moistureCheck: 'Probe deep into the pot with a wooden chopstick or moisture meter; wait until the lower root zone is dry.',
+      exceptions: [
+        'Underground rhizomes store water—overwatering causes rapid rot.',
+        'In winter or dim offices, a ZZ plant can often go 4–6 weeks between drinks.'
+      ],
+      recommendedCheckIntervalDays: 10,
+      plainDescription: 'Its underground tubers store water. It tolerates dry spells far better than frequent watering. Water thoroughly, then let it dry out completely.',
       howToCheck: 'Make sure the soil is completely dry from top to bottom before adding more water.',
       dangerSign: 'Yellow, translucent, mushy stems indicate severe overwatering and rotting tubers.'
     },
@@ -286,12 +395,26 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Toxic to pets and humans if chewed. Keep away from nibbling pets and wash hands after handling broken stems.'
+      catToxicity: 'toxic',
+      dogToxicity: 'toxic',
+      humanToxicity: 'Sap and plant parts contain calcium oxalates; wash hands after pruning.',
+      details: 'Toxic to pets and humans if chewed. Contains calcium oxalate crystals that irritate mouth and digestive tract.',
+      sourceTitle: 'Missouri Botanical Garden & North Carolina Extension — Zamioculcas zamiifolia',
+      sourceUrl: 'https://plants.ces.ncsu.edu/plants/zamioculcas-zamiifolia/',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Araceae',
       growthHabit: 'Rhizomatous perennial herb',
       propagationMethod: 'Division of rhizome clusters or individual leaflet cuttings in well-drained soil.'
+    },
+    editorialMeta: {
+      sourceTitle: 'NC State Extension Gardener Plant Toolbox — Zamioculcas zamiifolia',
+      sourceUrl: 'https://plants.ces.ncsu.edu/plants/zamioculcas-zamiifolia/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['zz plant', 'zanzibar gem', 'glossy', 'drought tolerant', 'office', 'low light', 'neglect']
   },
@@ -299,14 +422,16 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'spider_plant',
     commonName: 'Spider Plant (Ribbon Plant)',
     scientificName: 'Chlorophytum comosum',
+    synonyms: ['Ribbon Plant', 'Airplane Plant', 'Spider Ivy', 'Hen and Chickens'],
+    commonSymptoms: ['brown leaf tips', 'pale leaves', 'limp foliage', 'rootbound'],
     family: 'Asparagaceae (Asparagus family)',
     nativeHabitat: 'Tropical and Southern Africa',
     difficulty: 'Beginner Friendly',
     imageUrl: 'https://images.unsplash.com/photo-1572688484438-313a6e50c333?auto=format&fit=crop&w=800&q=80',
-    summary: 'A classic favorite with gracefully arching striped leaves. Famous for producing miniature baby plants ("spiderettes") on long trailing stems, and completely pet safe!',
+    summary: 'A classic favorite with gracefully arching striped leaves. Produces miniature baby plants ("spiderettes") on long stems and is listed as non-toxic to cats and dogs.',
     quickSpecs: {
       light: 'Medium to bright indirect sunlight',
-      water: 'Every 1 to 2 weeks',
+      water: 'Check soil (typically ~5–10 days)',
       soil: 'Standard, loose potting soil',
       humidity: 'Moderate (40–60%)'
     },
@@ -316,7 +441,14 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
       idealSpot: 'In a hanging planter or high plant stand near an east or west window.'
     },
     wateringGuidance: {
-      routine: 'Water when the top inch of soil is dry',
+      routine: 'Water when the top 1 inch of soil feels dry',
+      estimatedRange: 'Estimated range: roughly every 5–10 days in active growth; longer in cool low-light winter',
+      moistureCheck: 'Touch the top inch of soil. If dry, water evenly with filtered, distilled, or rainwater when available.',
+      exceptions: [
+        'Fleshy tuberous roots store some water, so slight drying between waterings is safer than soggy soil.',
+        'Fluoride, chlorine, and salts in tap water frequently cause harmless brown tips.'
+      ],
+      recommendedCheckIntervalDays: 5,
       plainDescription: 'Water evenly when the surface soil feels dry to the touch. Spider plants are sensitive to fluoride and salts in hard tap water which can cause brown leaf tips.',
       howToCheck: 'Touch the soil surface. If dry, water with filtered, distilled, or rainwater if tap water is heavily chlorinated.',
       dangerSign: 'Pale, washed-out limp leaves usually mean the plant is parched.'
@@ -339,12 +471,25 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: false,
       petSafe: true,
-      details: 'Certified non-toxic to cats and dogs by the ASPCA. 100% pet-friendly plant for animal lovers!'
+      catToxicity: 'non_toxic_known',
+      dogToxicity: 'non_toxic_known',
+      details: 'Listed as non-toxic to cats and dogs by the ASPCA. Note: cats are often attracted to the grassy leaves and may experience mild stomach upset if they eat large amounts.',
+      sourceTitle: 'ASPCA Animal Poison Control — Spider Plant',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/spider-plant',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Asparagaceae',
       growthHabit: 'Clumping perennial with stoloniferous runners',
       propagationMethod: 'Rooting offset plantlets directly in moist potting mix or water.'
+    },
+    editorialMeta: {
+      sourceTitle: 'Clemson Cooperative Extension & ASPCA — Spider Plant',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/spider-plant',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['spider plant', 'pet safe', 'non toxic', 'hanging', 'baby plants', 'beginner', 'safe for cats']
   },
@@ -352,14 +497,16 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'peace_lily',
     commonName: 'Peace Lily',
     scientificName: 'Spathiphyllum wallisii',
+    synonyms: ['Spathiphyllum', 'Spath', 'White Sails', 'Closet Plant'],
+    commonSymptoms: ['dramatic drooping', 'brown tips', 'yellow leaves', 'no blooms', 'black leaf tips'],
     family: 'Araceae (Arum family)',
     nativeHabitat: 'Tropical rainforests of Central and South America',
     difficulty: 'Easy Care',
     imageUrl: 'https://images.unsplash.com/photo-1512428813834-c702c7702b78?auto=format&fit=crop&w=800&q=80',
-    summary: 'A graceful tropical plant with deep green leaves and elegant white blooms (spathes). It clearly signals thirst by dramatically drooping, then bounces back quickly after water.',
+    summary: 'A graceful tropical plant with deep green leaves and white spathes. Signals thirst by visibly drooping, then recovers after watering if roots are healthy.',
     quickSpecs: {
       light: 'Low to medium indirect light',
-      water: 'Once a week (keep slightly moist)',
+      water: 'Check soil (typically ~5–7 days; keep slightly moist)',
       soil: 'Rich, moisture-retaining potting mix',
       humidity: 'Enjoys higher humidity (50–70%)'
     },
@@ -369,8 +516,15 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
       idealSpot: 'In a room with filtered light, a few feet away from a window.'
     },
     wateringGuidance: {
-      routine: 'Keep soil evenly moist, not soggy',
-      plainDescription: 'Water when the top inch of soil feels dry, or when you notice the leaves start to gently sag. It will perk back up within hours of a good drink.',
+      routine: 'Keep soil lightly moist (never waterlogged)',
+      estimatedRange: 'Estimated range: roughly every 5–7 days in warm bright rooms; slower in low light',
+      moistureCheck: 'Feel the top 1 inch of soil. Water thoroughly when the surface feels slightly dry or just as leaves begin to soften.',
+      exceptions: [
+        'Drooping with wet soil indicates root rot, not thirst—always touch the soil before watering.',
+        'Sensitive to chlorine, fluoride, and heavy fertilizer salts.'
+      ],
+      recommendedCheckIntervalDays: 4,
+      plainDescription: 'Water when the top inch of soil feels dry, or when you notice the leaves start to gently sag. It will perk back up within hours of a good drink if roots are healthy.',
       howToCheck: 'Feel the top soil with your finger. If it feels slightly dry and leaves droop, water thoroughly.',
       dangerSign: 'Yellow leaves with black tips can indicate hard mineral salts in tap water or standing in water.'
     },
@@ -392,12 +546,25 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Toxic to pets if chewed. Contains insoluble calcium oxalates that irritate the mouth and throat.'
+      catToxicity: 'toxic',
+      dogToxicity: 'toxic',
+      details: 'Toxic to cats and dogs if chewed. Contains insoluble calcium oxalates that cause intense oral irritation, drooling, and difficulty swallowing.',
+      sourceTitle: 'ASPCA Animal Poison Control — Peace Lily',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/peace-lily',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Araceae',
       growthHabit: 'Herbaceous clumping evergreen',
       propagationMethod: 'Division of root clumps during spring repotting.'
+    },
+    editorialMeta: {
+      sourceTitle: 'ASPCA & Clemson HGIC — Peace Lily Care',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/peace-lily',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['peace lily', 'spathiphyllum', 'flowering', 'white flowers', 'dramatic', 'low light', 'air purifying']
   },
@@ -405,14 +572,16 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'fiddle_leaf_fig',
     commonName: 'Fiddle Leaf Fig',
     scientificName: 'Ficus lyrata',
+    synonyms: ['FLF', 'Banjo Fig', 'Lyre Leaf Fig', 'Ficus'],
+    commonSymptoms: ['brown spots', 'leaf drop', 'edema', 'drooping', 'spider mites'],
     family: 'Moraceae (Fig or Mulberry family)',
     nativeHabitat: 'Lowland tropical rainforests of Western Africa (Cameroon to Sierra Leone)',
     difficulty: 'Moderate',
     imageUrl: 'https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&w=800&q=80',
-    summary: 'A stunning indoor focal plant with massive violin-shaped leaves. It rewards consistent care, bright light, and staying in one spot.',
+    summary: 'An indoor focal plant with large violin-shaped leaves. Rewards consistent bright light, steady temperatures, and careful soil moisture checks.',
     quickSpecs: {
       light: 'Lots of bright indirect sunlight',
-      water: 'Every 7 to 10 days',
+      water: 'Check soil (typically ~7–10 days)',
       soil: 'Rich, chunky well-draining soil',
       humidity: 'Moderate to high (40–60%)'
     },
@@ -422,7 +591,14 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
       idealSpot: 'Within 2 to 4 feet of a bright window with unobstructed sky view.'
     },
     wateringGuidance: {
-      routine: 'Water when top 2 inches dry out',
+      routine: 'Water when top 2 inches of soil dry out',
+      estimatedRange: 'Estimated range: roughly every 7–10 days in bright light; every 12–16 days in winter',
+      moistureCheck: 'Stick your finger or soil probe 2–3 inches into the root ball. Water thoroughly only when the upper layer is dry.',
+      exceptions: [
+        'Low light or cold drafts trigger sudden leaf drop—reduce watering if light is limited.',
+        'Large tree containers hold moisture deep below the surface; check at least 3 inches down.'
+      ],
+      recommendedCheckIntervalDays: 6,
       plainDescription: 'Water thoroughly until water runs out the bottom drainage holes, then discard extra water from the saucer. Let the top 2 inches dry out before watering again.',
       howToCheck: 'Stick your finger 2 inches into the soil. If moist, wait a few days.',
       dangerSign: 'Large brown spots in the center of leaves often indicate overwatering and poor drainage.'
@@ -445,12 +621,26 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Toxic to pets. The milky sap inside stems causes oral and skin irritation.'
+      catToxicity: 'toxic',
+      dogToxicity: 'toxic',
+      humanToxicity: 'Milky latex sap can irritate skin and eyes.',
+      details: 'Toxic to cats and dogs. The milky sap contains ficin and psoralen compounds that can cause oral irritation, vomiting, and skin irritation.',
+      sourceTitle: 'ASPCA Animal Poison Control — Fiddle Leaf Fig (Ficus)',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/fig',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Moraceae',
       growthHabit: 'Broadleaf evergreen banyan tree',
       propagationMethod: 'Stem tip cuttings or air layering during warm active growing months.'
+    },
+    editorialMeta: {
+      sourceTitle: 'NC State Extension — Ficus lyrata & ASPCA',
+      sourceUrl: 'https://plants.ces.ncsu.edu/plants/ficus-lyrata/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['fiddle leaf fig', 'ficus lyrata', 'tree', 'large leaves', 'statement plant', 'bright light']
   },
@@ -458,24 +648,33 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     id: 'rubber_tree',
     commonName: 'Rubber Tree (Rubber Plant)',
     scientificName: 'Ficus elastica',
+    synonyms: ['Rubber Plant', 'Indian Rubber Bush', 'Burgundy Ficus', 'Ficus elastica'],
+    commonSymptoms: ['yellow lower leaves', 'leaf drop', 'dull leaves', 'sticky sap', 'slow growth'],
     family: 'Moraceae (Fig or Mulberry family)',
     nativeHabitat: 'Tropical rainforests of Eastern India, Nepal, Bhutan, and Indonesia',
     difficulty: 'Easy Care',
     imageUrl: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?auto=format&fit=crop&w=800&q=80',
-    summary: 'Features thick, glossy, leathery leaves in rich burgundy or deep green. Sturdy, architectural, and much easier to care for than other indoor trees.',
+    summary: 'Features thick, glossy, leathery leaves in rich burgundy or deep green. Sturdy, architectural, and more forgiving than Fiddle Leaf Figs.',
     quickSpecs: {
       light: 'Medium to bright indirect light',
-      water: 'Every 1 to 2 weeks',
+      water: 'Check soil (typically ~7–14 days)',
       soil: 'Aerated well-draining soil',
       humidity: 'Average room humidity'
     },
     lightRequirement: {
       level: 'Medium to bright indirect light',
-      plainDescription: 'Grows best in bright daylight with a little gentle morning sun. Avoid harsh afternoon sun which can fade dark leaves.',
+      plainDescription: 'Grows best in bright daylight with gentle morning sun. Dark-leaved varieties need brighter indirect light to keep deep burgundy color.',
       idealSpot: 'Near a window with sheer curtains or next to an east-facing window.'
     },
     wateringGuidance: {
-      routine: 'Water when top half of soil is dry',
+      routine: 'Water when top 2–3 inches of soil are dry',
+      estimatedRange: 'Estimated range: roughly every 7–14 days in summer; every 14–21 days in winter',
+      moistureCheck: 'Feel the top 2–3 inches of soil; water only when dry and crumbly, never while damp.',
+      exceptions: [
+        'Thick leathery leaves store moisture, so it tolerates slight dryness better than soggy soil.',
+        'Reduce watering noticeably during winter dormancy.'
+      ],
+      recommendedCheckIntervalDays: 7,
       plainDescription: 'Let the top 2 to 3 inches of soil dry out between waterings. Reduce watering noticeably during winter months.',
       howToCheck: 'Feel the top few inches. Water only when it feels crumbly and dry.',
       dangerSign: 'Yellowing lower leaves dropping suddenly can signal overwatering or sudden cold.'
@@ -498,12 +697,26 @@ export const PLANT_SPECIES_GUIDES: PlantSpeciesGuide[] = [
     toxicity: {
       isToxic: true,
       petSafe: false,
-      details: 'Toxic to pets. The milky latex sap causes digestive upset and skin irritation.'
+      catToxicity: 'toxic',
+      dogToxicity: 'toxic',
+      humanToxicity: 'Milky white latex sap can cause contact dermatitis.',
+      details: 'Toxic to cats and dogs. The milky latex sap causes digestive upset, drooling, and skin irritation.',
+      sourceTitle: 'ASPCA Animal Poison Control — Indian Rubber Plant',
+      sourceUrl: 'https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants/indian-rubber-plant',
+      disclaimer: DEFAULT_PET_DISCLAIMER
     },
     advancedDetails: {
       botanicalFamily: 'Moraceae',
       growthHabit: 'Evergreen banyan tree with stout aerial roots',
       propagationMethod: 'Stem cuttings or air-layering in warm, humid conditions.'
+    },
+    editorialMeta: {
+      sourceTitle: 'NC State Extension — Ficus elastica & ASPCA',
+      sourceUrl: 'https://plants.ces.ncsu.edu/plants/ficus-elastica/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
     },
     tags: ['rubber tree', 'rubber plant', 'ficus elastica', 'burgundy', 'glossy leaves', 'indoor tree']
   }
@@ -516,7 +729,7 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     shortDescription: 'Leaves losing their green color and turning pale or yellow',
     category: 'watering',
     severity: 'Moderate',
-    whatItMeans: 'Yellowing leaves (called chlorosis) happen when a plant loses chlorophyll. It is the most common plant symptom, but it does NOT always mean one single thing. Most often it is caused by overwatering, poor drainage, or natural aging of older lower leaves.',
+    whatItMeans: 'Yellowing leaves (called chlorosis) happen when a plant loses chlorophyll. It is the most common plant symptom, but it does NOT always mean one single thing. Most often it is caused by overwatering, poor drainage, underwatering, or natural aging of older lower leaves.',
     whatToCheck: [
       'Check the soil moisture deep down: Push your finger 2 inches into the soil. Is it wet, soggy, or dry?',
       'Check which leaves are yellowing: Are only the oldest, lowest leaves at the very base turning yellow? (This is often normal leaf aging).',
@@ -535,6 +748,14 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     ],
     whenToSeekHelp: 'If yellowing spreads quickly to new growth or leaves become black and mushy at the stem base.',
     relatedPlantIds: ['monstera', 'pothos', 'snake_plant', 'peace_lily'],
+    editorialMeta: {
+      sourceTitle: 'University of Maryland Extension — Houseplant Problems',
+      sourceUrl: 'https://extension.umd.edu/resource/common-houseplant-problems/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['yellow leaves', 'chlorosis', 'overwatering', 'watering problem', 'soggy soil', 'root rot']
   },
   {
@@ -543,7 +764,7 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     shortDescription: 'Dry, brown, or papery edges on leaf tips and borders',
     category: 'environment',
     severity: 'Low',
-    whatItMeans: 'Brown tips usually happen when moisture cannot reach the furthest ends of the leaf tissue. This is commonly caused by dry indoor air (low humidity), allowing the soil to get too dry, or mineral buildup from tap water.',
+    whatItMeans: 'Brown tips usually happen when moisture cannot reach the furthest ends of the leaf tissue. This is commonly caused by dry indoor air (low humidity), allowing the soil to get too dry, or mineral buildup from tap water or fertilizer.',
     whatToCheck: [
       'Check air humidity and heating: Is the plant near an air conditioner, heat vent, or radiator?',
       'Check tap water type: Does your city tap water have high chlorine, fluoride, or hard mineral salts?',
@@ -562,6 +783,14 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     ],
     whenToSeekHelp: 'If brown patches are accompanied by a yellow halo and spreading across the leaf center, which may indicate a fungal issue.',
     relatedPlantIds: ['spider_plant', 'peace_lily', 'monstera'],
+    editorialMeta: {
+      sourceTitle: 'Clemson Cooperative Extension — Leaf Tip Burn',
+      sourceUrl: 'https://hgic.clemson.edu/factsheet/indoor-plants-troubleshooting/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['brown tips', 'crispy leaves', 'dry edges', 'humidity', 'tap water', 'minerals']
   },
   {
@@ -570,7 +799,7 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     shortDescription: 'Stems and foliage sagging, softening, or collapsing',
     category: 'watering',
     severity: 'Moderate',
-    whatItMeans: 'Plant cells stay firm through water pressure (called turgor pressure). When cells lose water, stems sag. This happens when the plant is very thirsty, OR ironically when roots have rotted from too much water and can no longer absorb moisture.',
+    whatItMeans: 'Plant cells stay firm through water pressure (turgor pressure). When cells lose water, stems sag. This happens when the plant is very thirsty, OR ironically when roots have rotted from too much water and can no longer absorb moisture.',
     whatToCheck: [
       'Feel the soil: Is the soil completely dry and shrinking from the edges of the pot, or is it damp and heavy?',
       'Lift the pot: Does the pot feel extremely light (thirsty) or very heavy (waterlogged)?',
@@ -587,6 +816,14 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     ],
     whenToSeekHelp: 'If roots smell sour or mushy and the plant does not perk up 24 hours after watering.',
     relatedPlantIds: ['peace_lily', 'pothos', 'fiddle_leaf_fig'],
+    editorialMeta: {
+      sourceTitle: 'University of Maryland Extension — Wilting & Root Health',
+      sourceUrl: 'https://extension.umd.edu/resource/watering-indoor-plants/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['drooping', 'wilting', 'limp leaves', 'thirsty', 'dehydrated', 'root rot']
   },
   {
@@ -613,6 +850,14 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     ],
     whenToSeekHelp: 'If an infestation covers an entire plant and home remedies do not stop it after 2 to 3 weeks.',
     relatedPlantIds: ['monstera', 'pothos', 'fiddle_leaf_fig', 'rubber_tree'],
+    editorialMeta: {
+      sourceTitle: 'University of California IPM — Houseplant Pests',
+      sourceUrl: 'https://ipm.ucanr.edu/PMG/PESTNOTES/pn74139.html',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['pests', 'bugs', 'fungus gnats', 'spider mites', 'mealybugs', 'insects', 'webs', 'sticky']
   },
   {
@@ -639,6 +884,14 @@ export const PLANT_PROBLEM_GUIDES: PlantProblemGuide[] = [
     ],
     whenToSeekHelp: 'If new leaves that do emerge are deformed, black, or quickly die off.',
     relatedPlantIds: ['monstera', 'zz_plant', 'snake_plant', 'rubber_tree'],
+    editorialMeta: {
+      sourceTitle: 'University of Minnesota Extension — Indoor Plant Growth & Dormancy',
+      sourceUrl: 'https://extension.umn.edu/houseplants/caring-houseplants',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['slow growth', 'stunted', 'no new leaves', 'dormancy', 'rootbound', 'fertilizer', 'light']
   }
 ];
@@ -676,6 +929,14 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
       'Don\'t leave pots sitting in puddles inside decorative cachepots.'
     ],
     beginnerAdvice: 'When in doubt, wait one more day. Most houseplants recover much faster from slight underwatering than from soggy overwatering.',
+    editorialMeta: {
+      sourceTitle: 'University of Maryland Extension — Watering Indoor Plants',
+      sourceUrl: 'https://extension.umd.edu/resource/watering-indoor-plants/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['watering', 'finger test', 'drainage', 'bottom watering', 'overwatering', 'moisture']
   },
   {
@@ -709,6 +970,14 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
       'Don\'t keep plants in pitch-black rooms without supplemental plant grow lights.'
     ],
     beginnerAdvice: 'If your plant is stretching with long, thin, weak stems ("getting leggy"), it is reaching for more light. Move it closer to a window.',
+    editorialMeta: {
+      sourceTitle: 'Clemson Cooperative Extension — Indoor Plants: Light',
+      sourceUrl: 'https://hgic.clemson.edu/factsheet/indoor-plants-light/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['sunlight', 'bright indirect', 'low light', 'window', 'shadow test', 'lighting', 'burn']
   },
   {
@@ -742,6 +1011,14 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
       'Always pick pots that have real drainage holes.'
     ],
     beginnerAdvice: 'If water takes more than 10 seconds to soak into the soil and pools on top, the soil has become compacted. Aerate it gently with a chopstick.',
+    editorialMeta: {
+      sourceTitle: 'University of Illinois Extension — Potting Soil & Containers',
+      sourceUrl: 'https://extension.illinois.edu/houseplants',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['soil', 'potting mix', 'perlite', 'drainage', 'aroid mix', 'succulent soil', 'aeration']
   },
   {
@@ -775,6 +1052,14 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
       'Don\'t fertilize immediately after repotting; let fresh roots settle in for 4 weeks first.'
     ],
     beginnerAdvice: 'If your plant is happy, growing well, and holding moisture for a week, you don\'t need to repot yet! Many plants prefer being slightly snug.',
+    editorialMeta: {
+      sourceTitle: 'Clemson Cooperative Extension — Repotting Houseplants',
+      sourceUrl: 'https://hgic.clemson.edu/factsheet/indoor-plants-repotting/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['repotting', 'pot size', 'rootbound', 'transplanting', 'spring', 'containers']
   },
   {
@@ -808,6 +1093,14 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
       'Don\'t use dull household kitchen scissors that crush plant stems.'
     ],
     beginnerAdvice: 'Healthy clippings from Pothos or Monstera don\'t have to be thrown away! Pop them into a glass of clean water to grow new baby plants.',
+    editorialMeta: {
+      sourceTitle: 'University of Minnesota Extension — Caring for Houseplants',
+      sourceUrl: 'https://extension.umn.edu/houseplants/caring-houseplants',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['pruning', 'shears', 'trimming', 'dusting', 'leaf node', 'bushy growth', 'propagation']
   },
   {
@@ -817,15 +1110,15 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
     category: 'fertilizing',
     iconName: 'FlaskConical',
     summary: 'Plants make their own sugar from sunlight, but need soil nutrients (Nitrogen, Phosphorus, Potassium) to build strong stems and vibrant leaves.',
-    goldenRule: 'Fertilize only during active spring and summer growth. Less is more—dilute to half strength.',
+    goldenRule: 'Always read your fertilizer\'s product label first, dilute for indoor containers, and pause feeding during winter dormancy.',
     actionSteps: [
       {
         title: 'What N-P-K Numbers Mean',
         description: 'Nitrogen (N) makes lush green leaves. Phosphorus (P) supports strong roots and blooms. Potassium (K) keeps the entire plant hardy.'
       },
       {
-        title: 'Dilute to Half Strength',
-        description: 'Houseplants in indoor pots need much less fertilizer than outdoor crops. Always dilute liquid fertilizer with twice as much water as the bottle suggests.'
+        title: 'Follow Label Instructions & Dilute for Indoors',
+        description: 'Read the manufacturer dilution rate on your bottle or package. Indoor potted plants often do best at 25%–50% of outdoor label rates.'
       },
       {
         title: 'Pre-Moisten Soil First',
@@ -840,7 +1133,15 @@ export const CARE_TOPIC_GUIDES: CareTopicGuide[] = [
       'Don\'t think fertilizer can fix a dying plant; if a plant is struggling with rot or low light, fertilizer will make it worse.',
       'Never fertilize carnivorous plants (like Venus flytraps), which get all their food from bugs.'
     ],
-    beginnerAdvice: 'Want precise numbers for your exact species? Switch over to our interactive Fertilizer Calculator tab anytime!',
+    beginnerAdvice: 'Use the Label-Based Fertilizer Calculator in Fertilizer & Soil Tools to convert your exact bottle or powder instructions accurately.',
+    editorialMeta: {
+      sourceTitle: 'Clemson Cooperative Extension — Fertilizing Indoor Plants',
+      sourceUrl: 'https://hgic.clemson.edu/factsheet/indoor-plants-fertilizing/',
+      reviewStatus: 'reference_cited',
+      lastReviewed: '2026-12-12',
+      reviewer: 'Folicue Content Team (External Citation)',
+      contentVersion: '2.0.0'
+    },
     tags: ['fertilizer', 'plant food', 'npk', 'dilution', 'spring feeding', 'root burn', 'liquid nutrients']
   }
 ];
@@ -859,8 +1160,8 @@ export const CARE_ROUTINE_STEPS: CareRoutineStep[] = [
   {
     stepNumber: 1,
     title: 'Weekly Soil Check (The Finger Test)',
-    frequency: 'Once a week on the same day',
-    description: 'Pick a relaxed day like Saturday morning. Walk around your home and touch the soil of each plant. Only water the ones that are dry.',
+    frequency: 'Check weekly, water only when dry',
+    description: 'Pick a consistent day to touch the soil of each plant. Only water the ones whose soil moisture check indicates they are ready.',
     actionText: 'Open Care Calendar',
     actionTab: 'calendar',
     icon: 'Droplets'
@@ -869,7 +1170,7 @@ export const CARE_ROUTINE_STEPS: CareRoutineStep[] = [
     stepNumber: 2,
     title: 'Add Houseplants to My Garden',
     frequency: 'Once per plant specimen',
-    description: 'Track plant health, watering history, and growth milestones in Folicue so you never forget when you last cared for each specimen.',
+    description: 'Track plant care logs, watering reminders, and health check-ins in Folicue so each plant has an accurate care history.',
     actionText: 'View My Garden',
     actionTab: 'garden',
     icon: 'Sprout'
@@ -887,12 +1188,426 @@ export const CARE_ROUTINE_STEPS: CareRoutineStep[] = [
     stepNumber: 4,
     title: 'Ask Sage for Microclimate Advice',
     frequency: 'Whenever you notice unusual changes',
-    description: 'Have a personalized question about your room, season, or humidity? Ask Sage, your botanical AI companion, for instant practical steps.',
+    description: 'Have a personalized question about your room, season, or humidity? Ask Sage, your botanical AI companion, for practical next steps.',
     actionText: 'Ask Sage AI',
     actionTab: 'chat',
     icon: 'Sparkles'
   }
 ];
+
+// ---------------------------------------------------------------------------
+// Interactive Guided Troubleshooting Decision Trees
+// ---------------------------------------------------------------------------
+
+export interface TroubleshootingOption {
+  id: string;
+  label: string;
+  hint?: string;
+}
+
+export interface TroubleshootingQuestion {
+  id: string;
+  prompt: string;
+  options: TroubleshootingOption[];
+}
+
+export interface TroubleshootingDiagnosis {
+  id: string;
+  title: string;
+  likelihood: 'Most Plausible' | 'Possible' | 'Rule Out First';
+  whyPlausible: string;
+  leastRiskyNextStep: string;
+  avoidDoing: string;
+  escalateToPhotoOrSage: boolean;
+  matchConditions: Record<string, string[]>;
+}
+
+export interface TroubleshootingFlow {
+  problemId: string;
+  title: string;
+  intro: string;
+  questions: TroubleshootingQuestion[];
+  diagnoses: TroubleshootingDiagnosis[];
+  fallbackDiagnosis: TroubleshootingDiagnosis;
+}
+
+export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
+  {
+    problemId: 'yellow_leaves',
+    title: 'Yellow Leaves Diagnostic Guide',
+    intro: 'Answer a few quick observations so we can narrow down the most plausible cause without guessing.',
+    questions: [
+      {
+        id: 'location',
+        prompt: 'Where are the yellow leaves located?',
+        options: [
+          { id: 'bottom', label: 'Oldest leaves at the bottom/base' },
+          { id: 'top_new', label: 'New or upper leaves near the top' },
+          { id: 'all_over', label: 'Scattered across the whole plant' }
+        ]
+      },
+      {
+        id: 'soil',
+        prompt: 'What does the soil feel like 2 inches down?',
+        options: [
+          { id: 'wet', label: 'Wet, soggy, or waterlogged' },
+          { id: 'damp', label: 'Lightly damp / cool' },
+          { id: 'bone_dry', label: 'Completely dry / pulling from pot edges' }
+        ]
+      },
+      {
+        id: 'texture',
+        prompt: 'What is the texture of the yellow leaves?',
+        options: [
+          { id: 'soft', label: 'Soft, limp, or mushy' },
+          { id: 'crispy', label: 'Dry, papery, or crispy' }
+        ]
+      },
+      {
+        id: 'recent_change',
+        prompt: 'Have you changed watering, light, or placement recently?',
+        options: [
+          { id: 'yes_moved', label: 'Yes — moved spot or repotted recently' },
+          { id: 'yes_fed', label: 'Yes — fertilized recently' },
+          { id: 'no_change', label: 'No recent changes' }
+        ]
+      }
+    ],
+    diagnoses: [
+      {
+        id: 'overwatering_root_stress',
+        title: 'Excess Moisture / Early Root Stress',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Wet soil paired with soft yellowing leaves strongly points to oxygen-starved roots from excess water or poor drainage.',
+        leastRiskyNextStep: 'Pause watering immediately, empty any saucer water, and gently aerate the top inch of soil with a chopstick. Check drainage holes.',
+        avoidDoing: 'Do not fertilize or water again until the top 2–3 inches dry out.',
+        escalateToPhotoOrSage: true,
+        matchConditions: {
+          soil: ['wet'],
+          texture: ['soft']
+        }
+      },
+      {
+        id: 'underwatering_stress',
+        title: 'Dehydration / Underwatering Stress',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Bone-dry soil with dry or crispy yellowing leaves indicates the plant is shedding older foliage to conserve moisture.',
+        leastRiskyNextStep: 'Water slowly and thoroughly until runoff exits the drainage holes (or bottom-water for 20 minutes if soil is hydrophobic).',
+        avoidDoing: 'Do not fertilize bone-dry soil—rehydrate first.',
+        escalateToPhotoOrSage: false,
+        matchConditions: {
+          soil: ['bone_dry'],
+          texture: ['crispy']
+        }
+      },
+      {
+        id: 'natural_senescence',
+        title: 'Natural Lower Leaf Aging',
+        likelihood: 'Possible',
+        whyPlausible: 'When only 1–2 oldest bottom leaves yellow while soil is lightly damp and new growth looks healthy, plants are often retiring old leaves.',
+        leastRiskyNextStep: 'Leave soil alone if still damp, monitor upper foliage for 7 days, and snip off fully yellowed lower leaves with clean scissors.',
+        avoidDoing: 'Do not overcorrect by repotting or changing watering drastically if upper growth is healthy.',
+        escalateToPhotoOrSage: false,
+        matchConditions: {
+          location: ['bottom'],
+          soil: ['damp']
+        }
+      },
+      {
+        id: 'acclimation_or_salt_stress',
+        title: 'Acclimation Shock or Fertilizer Salt Stress',
+        likelihood: 'Possible',
+        whyPlausible: 'Recent relocation, repotting, or feeding can temporarily trigger chlorosis while roots adjust.',
+        leastRiskyNextStep: 'Keep the plant in one steady bright-indirect spot and flush the pot with plain water if fertilizer was recently applied.',
+        avoidDoing: 'Do not move the plant repeatedly or apply more plant food.',
+        escalateToPhotoOrSage: true,
+        matchConditions: {
+          recent_change: ['yes_moved', 'yes_fed']
+        }
+      }
+    ],
+    fallbackDiagnosis: {
+      id: 'yellow_general_check',
+      title: 'Mixed Signals — Inspect Soil & Roots First',
+      likelihood: 'Rule Out First',
+      whyPlausible: 'Multiple factors (light, drainage, nutrient uptake, or pests) can cause yellowing when observations don\'t match a single pattern.',
+      leastRiskyNextStep: 'Check underside of leaves for tiny pests, verify pot drainage holes are clear, and upload a photo to Plant Analysis for closer inspection.',
+      avoidDoing: 'Avoid applying fertilizer until the root cause is clear.',
+      escalateToPhotoOrSage: true,
+      matchConditions: {}
+    }
+  },
+  {
+    problemId: 'brown_leaf_tips',
+    title: 'Brown Tips & Crispy Edges Diagnostic Guide',
+    intro: 'Narrow down whether dry air, tap-water minerals, or inconsistent watering is causing crispy edges.',
+    questions: [
+      {
+        id: 'environment',
+        prompt: 'Is the plant near a heat vent, radiator, or AC draft?',
+        options: [
+          { id: 'yes_draft', label: 'Yes — near heating/AC or dry air' },
+          { id: 'no_draft', label: 'No — moderate room airflow' }
+        ]
+      },
+      {
+        id: 'water_source',
+        prompt: 'What water or fertilizer have you used recently?',
+        options: [
+          { id: 'hard_tap', label: 'Unfiltered tap water / recent fertilizer' },
+          { id: 'filtered', label: 'Filtered, distilled, or rainwater' }
+        ]
+      },
+      {
+        id: 'spread',
+        prompt: 'Are brown areas only at the tips, or spreading with a yellow halo?',
+        options: [
+          { id: 'tips_only', label: 'Just dry tips or thin edges' },
+          { id: 'yellow_halo', label: 'Dark spots with a yellow halo in leaf centers' }
+        ]
+      }
+    ],
+    diagnoses: [
+      {
+        id: 'fungal_spot_check',
+        title: 'Possible Fungal/Bacterial Leaf Spot',
+        likelihood: 'Rule Out First',
+        whyPlausible: 'Brown lesions in the center of leaves surrounded by a yellow halo can indicate a fungal or bacterial issue rather than dry air.',
+        leastRiskyNextStep: 'Isolate the plant, keep water off the leaves, improve air circulation, and upload a photo to Plant Analysis.',
+        avoidDoing: 'Do not mist the foliage.',
+        escalateToPhotoOrSage: true,
+        matchConditions: { spread: ['yellow_halo'] }
+      },
+      {
+        id: 'low_humidity_tips',
+        title: 'Low Humidity / Desiccating Airflow',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Warm vents and dry indoor air pull moisture from leaf tips faster than roots can replace it.',
+        leastRiskyNextStep: 'Move the plant at least 3–4 feet away from vents/radiators and group plants or use a humidifier.',
+        avoidDoing: 'Do not mist late at night.',
+        escalateToPhotoOrSage: false,
+        matchConditions: { environment: ['yes_draft'], spread: ['tips_only'] }
+      },
+      {
+        id: 'mineral_salt_buildup',
+        title: 'Tap Water Minerals or Fertilizer Salt Buildup',
+        likelihood: 'Possible',
+        whyPlausible: 'Sensitive tropicals (Spider Plant, Peace Lily) accumulate fluoride and dissolved salts at leaf tips.',
+        leastRiskyNextStep: 'Flush the pot thoroughly with filtered or rainwater to leach excess salts, and switch to filtered water going forward.',
+        avoidDoing: 'Do not apply full-strength fertilizer.',
+        escalateToPhotoOrSage: false,
+        matchConditions: { water_source: ['hard_tap'], spread: ['tips_only'] }
+      }
+    ],
+    fallbackDiagnosis: {
+      id: 'tips_general',
+      title: 'Mild Moisture Consistency Imbalance',
+      likelihood: 'Possible',
+      whyPlausible: 'Occasional brown tips often reflect minor drying cycles between waterings.',
+      leastRiskyNextStep: 'Check soil moisture a day or two earlier than usual and trim only the dead brown edge with clean scissors.',
+      avoidDoing: 'Avoid cutting into healthy green tissue.',
+      escalateToPhotoOrSage: false,
+      matchConditions: {}
+    }
+  },
+  {
+    problemId: 'drooping_leaves',
+    title: 'Drooping or Wilting Leaves Diagnostic Guide',
+    intro: 'Both thirsty plants and waterlogged plants droop. Check soil weight and moisture first.',
+    questions: [
+      {
+        id: 'soil_state',
+        prompt: 'What does the soil feel like right now?',
+        options: [
+          { id: 'dry_light', label: 'Dry and pot feels very light' },
+          { id: 'wet_heavy', label: 'Wet/damp and pot feels heavy' }
+        ]
+      },
+      {
+        id: 'recovery',
+        prompt: 'If you watered recently, did the plant perk up within 6 hours?',
+        options: [
+          { id: 'yes_perked', label: 'Haven\'t watered yet / usually perks up' },
+          { id: 'no_recovery', label: 'Still drooping after watering' }
+        ]
+      }
+    ],
+    diagnoses: [
+      {
+        id: 'thirsty_turgor_loss',
+        title: 'Thirsty Plant (Low Turgor Pressure)',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Dry soil and a light pot indicate the plant simply needs water to restore cell pressure.',
+        leastRiskyNextStep: 'Water thoroughly until it drains from the bottom, or bottom-water for 20 minutes if water runs straight down the sides.',
+        avoidDoing: 'Do not water just a tiny splash on top.',
+        escalateToPhotoOrSage: false,
+        matchConditions: { soil_state: ['dry_light'] }
+      },
+      {
+        id: 'root_rot_wilt',
+        title: 'Root Rot / Oxygen-Starved Roots',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'When soil is wet and the plant stays wilted, damaged roots can no longer transport water up the stems.',
+        leastRiskyNextStep: 'Slide the root ball out gently to inspect roots. Trim brown, mushy, foul-smelling roots and repot into fresh, airy mix.',
+        avoidDoing: 'Do not add more water to already wet soil.',
+        escalateToPhotoOrSage: true,
+        matchConditions: { soil_state: ['wet_heavy'], recovery: ['no_recovery'] }
+      }
+    ],
+    fallbackDiagnosis: {
+      id: 'droop_check_roots',
+      title: 'Check Root Health & Drainage',
+      likelihood: 'Rule Out First',
+      whyPlausible: 'Persistent wilting despite damp soil warrants a quick root and temperature check.',
+      leastRiskyNextStep: 'Check for cold drafts, inspect drainage holes, and consult Sage or Plant Analysis if stems remain limp after 24 hours.',
+      avoidDoing: 'Do not fertilize a wilted plant.',
+      escalateToPhotoOrSage: true,
+      matchConditions: {}
+    }
+  },
+  {
+    problemId: 'common_pests',
+    title: 'Pest Identification & Safe Next Step',
+    intro: 'Identify what you see on the soil or leaves so you can treat the right pest.',
+    questions: [
+      {
+        id: 'appearance',
+        prompt: 'What do you see on the plant or soil?',
+        options: [
+          { id: 'gnats', label: 'Tiny dark flies hovering near wet soil' },
+          { id: 'webs', label: 'Fine webbing & dusty speckles under leaves' },
+          { id: 'cotton', label: 'White cottony clumps in stem joints' }
+        ]
+      }
+    ],
+    diagnoses: [
+      {
+        id: 'fungus_gnats',
+        title: 'Fungus Gnats',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Small flies around soil thrive in continuously damp potting mix.',
+        leastRiskyNextStep: 'Let the top 2 inches of soil dry completely between waterings and place yellow sticky traps near the soil surface.',
+        avoidDoing: 'Do not keep the top layer of soil constantly wet.',
+        escalateToPhotoOrSage: false,
+        matchConditions: { appearance: ['gnats'] }
+      },
+      {
+        id: 'spider_mites',
+        title: 'Spider Mites',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Fine webbing and stippled leaves are classic signs of spider mites, especially in warm, dry air.',
+        leastRiskyNextStep: 'Isolate the plant, rinse/wipe both sides of leaves with a damp cloth, and apply diluted insecticidal soap or neem oil out of direct sun.',
+        avoidDoing: 'Do not spray oils on plants in direct sunlight.',
+        escalateToPhotoOrSage: true,
+        matchConditions: { appearance: ['webs'] }
+      },
+      {
+        id: 'mealybugs',
+        title: 'Mealybugs',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'White fuzzy clusters tucked into leaf axils are characteristic of mealybugs.',
+        leastRiskyNextStep: 'Isolate the plant and dab visible clusters directly with a cotton swab dipped in 70% rubbing alcohol; repeat weekly for 3 weeks.',
+        avoidDoing: 'Do not leave the plant touching neighboring houseplants.',
+        escalateToPhotoOrSage: true,
+        matchConditions: { appearance: ['cotton'] }
+      }
+    ],
+    fallbackDiagnosis: {
+      id: 'pest_photo',
+      title: 'Isolate & Capture a Close-Up Photo',
+      likelihood: 'Rule Out First',
+      whyPlausible: 'Accurate pest ID prevents using the wrong treatment.',
+      leastRiskyNextStep: 'Move the plant away from others and use Plant Analysis to inspect a close-up photo.',
+      avoidDoing: 'Do not apply harsh broad-spectrum chemicals indoors without identifying the pest.',
+      escalateToPhotoOrSage: true,
+      matchConditions: {}
+    }
+  },
+  {
+    problemId: 'slow_growth',
+    title: 'Slow Growth Diagnostic Guide',
+    intro: 'Determine whether your plant is naturally resting for winter or needs better light or root space.',
+    questions: [
+      {
+        id: 'season_light',
+        prompt: 'What is the current season and light level?',
+        options: [
+          { id: 'winter_low', label: 'Autumn/Winter or dim corner' },
+          { id: 'spring_bright', label: 'Spring/Summer in bright indirect light' }
+        ]
+      },
+      {
+        id: 'roots',
+        prompt: 'Are roots circling tightly or poking out of drainage holes?',
+        options: [
+          { id: 'rootbound', label: 'Yes — roots are packed or emerging' },
+          { id: 'roomy', label: 'No — plenty of soil space' }
+        ]
+      }
+    ],
+    diagnoses: [
+      {
+        id: 'seasonal_dormancy',
+        title: 'Normal Seasonal Rest / Low Light Slowdown',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Shorter winter days or dim corners naturally pause new leaf production.',
+        leastRiskyNextStep: 'Reduce watering frequency, skip fertilizer until spring, and optionally move closer to a bright window.',
+        avoidDoing: 'Do not force growth with heavy fertilizer in winter.',
+        escalateToPhotoOrSage: false,
+        matchConditions: { season_light: ['winter_low'] }
+      },
+      {
+        id: 'rootbound_needs_repot',
+        title: 'Rootbound Container',
+        likelihood: 'Most Plausible',
+        whyPlausible: 'Tightly packed roots have exhausted space and nutrients during active growth.',
+        leastRiskyNextStep: 'In spring or summer, step up to a pot just 1–2 inches wider with fresh potting mix.',
+        avoidDoing: 'Do not jump into a huge pot more than 2 inches larger.',
+        escalateToPhotoOrSage: false,
+        matchConditions: { roots: ['rootbound'] }
+      }
+    ],
+    fallbackDiagnosis: {
+      id: 'light_or_feeding',
+      title: 'Evaluate Light & Gentle Spring Feeding',
+      likelihood: 'Possible',
+      whyPlausible: 'During active spring/summer months, stagnant growth usually reflects insufficient light or depleted soil nutrients.',
+      leastRiskyNextStep: 'Move to brighter indirect light and use the Label-Based Fertilizer Calculator at 25%–50% strength during active growth.',
+      avoidDoing: 'Do not over-fertilize.',
+      escalateToPhotoOrSage: false,
+      matchConditions: {}
+    }
+  }
+];
+
+export function evaluateTroubleshooting(
+  flow: TroubleshootingFlow,
+  answers: Record<string, string>
+): TroubleshootingDiagnosis[] {
+  const scored = flow.diagnoses
+    .map((diag) => {
+      const entries = Object.entries(diag.matchConditions);
+      if (entries.length === 0) return { diag, matches: 0, total: 0 };
+      let matches = 0;
+      for (const [qId, expectedOpts] of entries) {
+        if (answers[qId] && expectedOpts.includes(answers[qId])) {
+          matches += 1;
+        }
+      }
+      return { diag, matches, total: entries.length };
+    })
+    .filter((item) => item.matches > 0)
+    .sort((a, b) => b.matches - a.matches);
+
+  if (scored.length === 0) {
+    return [flow.fallbackDiagnosis];
+  }
+  return scored.map((s) => s.diag);
+}
+
+// ---------------------------------------------------------------------------
+// Search Engine (Common names, Scientific names, Synonyms, Symptoms, Tags)
+// ---------------------------------------------------------------------------
 
 export interface SearchResultItem {
   type: 'plant' | 'problem' | 'topic';
@@ -909,18 +1624,30 @@ export function searchPlantCareContent(query: string): SearchResultItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
 
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const matchesAllTokens = (haystack: string): boolean => {
+    const lower = haystack.toLowerCase();
+    return lower.includes(q) || (tokens.length > 1 && tokens.every((t) => lower.includes(t)));
+  };
+
   const results: SearchResultItem[] = [];
 
   // 1. Search Plants
   for (const plant of PLANT_SPECIES_GUIDES) {
-    const matchesCommon = plant.commonName.toLowerCase().includes(q);
-    const matchesScientific = plant.scientificName.toLowerCase().includes(q);
-    const matchesSummary = plant.summary.toLowerCase().includes(q);
-    const matchesTags = plant.tags.some(t => t.toLowerCase().includes(q));
-    const matchesLight = plant.lightRequirement.plainDescription.toLowerCase().includes(q);
-    const matchesWater = plant.wateringGuidance.plainDescription.toLowerCase().includes(q);
+    const searchableText = [
+      plant.commonName,
+      plant.scientificName,
+      plant.family,
+      plant.summary,
+      ...plant.synonyms,
+      ...plant.commonSymptoms,
+      ...plant.tags,
+      plant.lightRequirement.plainDescription,
+      plant.wateringGuidance.plainDescription,
+      plant.toxicity.petSafe ? 'pet safe non toxic cat safe dog safe' : 'toxic'
+    ].join(' ');
 
-    if (matchesCommon || matchesScientific || matchesSummary || matchesTags || matchesLight || matchesWater) {
+    if (matchesAllTokens(searchableText)) {
       results.push({
         type: 'plant',
         id: plant.id,
@@ -936,13 +1663,16 @@ export function searchPlantCareContent(query: string): SearchResultItem[] {
 
   // 2. Search Problems & Symptoms
   for (const problem of PLANT_PROBLEM_GUIDES) {
-    const matchesSymptom = problem.symptom.toLowerCase().includes(q);
-    const matchesDesc = problem.shortDescription.toLowerCase().includes(q);
-    const matchesMeans = problem.whatItMeans.toLowerCase().includes(q);
-    const matchesTags = problem.tags.some(t => t.toLowerCase().includes(q));
-    const matchesTodo = problem.whatToDo.some(t => t.toLowerCase().includes(q));
+    const searchableText = [
+      problem.symptom,
+      problem.shortDescription,
+      problem.whatItMeans,
+      ...problem.tags,
+      ...problem.whatToCheck,
+      ...problem.whatToDo
+    ].join(' ');
 
-    if (matchesSymptom || matchesDesc || matchesMeans || matchesTags || matchesTodo) {
+    if (matchesAllTokens(searchableText)) {
       results.push({
         type: 'problem',
         id: problem.id,
@@ -958,13 +1688,16 @@ export function searchPlantCareContent(query: string): SearchResultItem[] {
 
   // 3. Search Core Topics
   for (const topic of CARE_TOPIC_GUIDES) {
-    const matchesTitle = topic.title.toLowerCase().includes(q);
-    const matchesHeading = topic.plainHeading.toLowerCase().includes(q);
-    const matchesSummary = topic.summary.toLowerCase().includes(q);
-    const matchesRule = topic.goldenRule.toLowerCase().includes(q);
-    const matchesTags = topic.tags.some(t => t.toLowerCase().includes(q));
+    const searchableText = [
+      topic.title,
+      topic.plainHeading,
+      topic.summary,
+      topic.goldenRule,
+      ...topic.tags,
+      ...topic.actionSteps.map((s) => `${s.title} ${s.description}`)
+    ].join(' ');
 
-    if (matchesTitle || matchesHeading || matchesSummary || matchesRule || matchesTags) {
+    if (matchesAllTokens(searchableText)) {
       results.push({
         type: 'topic',
         id: topic.id,

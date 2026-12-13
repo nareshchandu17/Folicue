@@ -101,7 +101,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-display font-bold text-[var(--text-primary)] tracking-tight">
+              <h3 className="text-[16px] font-display font-bold text-[var(--text-primary)] tracking-tight">
                 Micro-climate
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)] font-mono font-bold uppercase">
@@ -195,7 +195,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
 
           <div className="space-y-1 flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-sm md:text-base font-display font-bold text-[var(--text-primary)] tracking-wide">
+              <h4 className="text-sm md:text-[16px] font-display font-bold text-[var(--text-primary)] tracking-wide">
                 {advice.headline}
               </h4>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border ${
@@ -222,7 +222,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
             <Thermometer className="w-3.5 h-3.5 text-amber-700" />
             <span>Ambient Temp</span>
           </div>
-          <p className="text-base font-mono font-bold text-[var(--text-primary)]">
+          <p className="text-[16px] font-mono font-bold text-[var(--text-primary)]">
             {activeWeather.temp}°C
           </p>
           <span className={`text-[9px] font-bold block truncate uppercase ${
@@ -238,7 +238,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
             <Droplets className="w-3.5 h-3.5 text-[var(--primary)]" />
             <span>Relative Humidity</span>
           </div>
-          <p className="text-base font-mono font-bold text-[var(--primary)]">
+          <p className="text-[16px] font-mono font-bold text-[var(--primary)]">
             {activeWeather.humidity}%
           </p>
           <span className={`text-[9px] font-bold block truncate uppercase ${
@@ -254,7 +254,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
             <Activity className="w-3.5 h-3.5 text-[var(--primary)]" />
             <span>VPD Index</span>
           </div>
-          <p className="text-base font-mono font-bold text-[var(--primary)]">
+          <p className="text-[16px] font-mono font-bold text-[var(--primary)]">
             {advice.vpdIndex}
           </p>
           <span className={`text-[9px] font-bold block truncate uppercase ${

@@ -376,8 +376,11 @@ export interface SavedPlant {
   name: string;
   nickname?: string;
   scientificName: string;
-  healthScore?: number;
+  healthScore?: number | null;
   mood?: string;
+  assessmentStatus?: 'assessed' | 'unassessed';
+  source?: 'guide' | 'scan' | 'manual';
+  imageUrl?: string;
   predictedNeeds?: {
     watering: string;
     light: string;
@@ -389,6 +392,11 @@ export interface SavedPlant {
 export async function savePlantToGarden(plant: Partial<SavedPlant>) {
   if (!auth.currentUser) throw new Error("Must be logged in to save plants");
   const path = 'plants';
+  const isUnassessed = plant.assessmentStatus === 'unassessed' || plant.healthScore === null;
+  const resolvedHealthScore =
+    plant.healthScore !== undefined ? plant.healthScore : isUnassessed ? null : 100;
+  const resolvedMood = plant.mood ?? (isUnassessed ? 'Unassessed' : 'Vibrant');
+
   try {
     const plantsRef = collection(db, path);
     const docRef = await addDoc(plantsRef, {
@@ -396,22 +404,27 @@ export async function savePlantToGarden(plant: Partial<SavedPlant>) {
       name: plant.name,
       nickname: plant.nickname || null,
       scientificName: plant.scientificName,
-      healthScore: plant.healthScore || 100,
-      mood: plant.mood || 'Vibrant',
+      healthScore: resolvedHealthScore,
+      mood: resolvedMood,
+      assessmentStatus: plant.assessmentStatus || (isUnassessed ? 'unassessed' : 'assessed'),
+      source: plant.source || 'scan',
+      imageUrl: plant.imageUrl || null,
       predictedNeeds: plant.predictedNeeds || {
-        watering: 'Next watering in 3 days',
-        light: 'Optimal light levels',
-        fertilizing: 'Feeding not required'
+        watering: 'Check soil moisture before watering',
+        light: 'Bright indirect light',
+        fertilizing: 'Feed only during active growth'
       },
       createdAt: serverTimestamp()
     });
 
-    // Save initial health history
-    await addDoc(collection(db, 'plants', docRef.id, 'healthHistory'), {
-      healthScore: plant.healthScore || 100,
-      mood: plant.mood || 'Vibrant',
-      createdAt: serverTimestamp()
-    });
+    // Save initial health history only when an actual numeric health assessment exists
+    if (typeof resolvedHealthScore === 'number') {
+      await addDoc(collection(db, 'plants', docRef.id, 'healthHistory'), {
+        healthScore: resolvedHealthScore,
+        mood: resolvedMood,
+        createdAt: serverTimestamp()
+      });
+    }
 
     return docRef.id;
   } catch (err: any) {
