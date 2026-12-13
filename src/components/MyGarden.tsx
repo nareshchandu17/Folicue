@@ -14,7 +14,8 @@ import {
   AlertCircle,
   Check,
   BellRing,
-  HeartHandshake
+  HeartHandshake,
+  Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { WeatherWidget } from './WeatherWidget';
@@ -59,6 +60,7 @@ export const MyGarden: React.FC<MyGardenProps> = ({
     handleManualLog,
     handlePulseCheck,
     handleUpdateNickname,
+    handleRemovePlant,
     handleTabChange,
     refreshGarden
   } = useGarden();
@@ -68,6 +70,7 @@ export const MyGarden: React.FC<MyGardenProps> = ({
   const [statusFilter, setStatusFilter] = useState<GardenStatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionToast, setActionToast] = useState<string | null>(null);
+  const [plantToDelete, setPlantToDelete] = useState<SavedPlant | null>(null);
 
   const showToast = (msg: string) => {
     setActionToast(msg);
@@ -100,6 +103,10 @@ export const MyGarden: React.FC<MyGardenProps> = ({
       });
     }
 
+    if (user && isEmailVerified) {
+      return [];
+    }
+
     if (appPlants.length > 0) {
       return appPlants.map((ap) => ({
         id: ap.id,
@@ -121,7 +128,7 @@ export const MyGarden: React.FC<MyGardenProps> = ({
       }));
     }
     return [];
-  }, [plants, appPlants, user]);
+  }, [plants, appPlants, user, isEmailVerified]);
 
   // Helper: check if plant needs attention (health <= 75 or has overdue reminder)
   const plantNeedsAttention = (plant: SavedPlant) => {
@@ -375,6 +382,77 @@ export const MyGarden: React.FC<MyGardenProps> = ({
               <Check className="w-3.5 h-3.5" />
             </div>
             <span>{actionToast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Plant Confirmation Modal */}
+      <AnimatePresence>
+        {plantToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPlantToDelete(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-plant-modal-title"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 shadow-2xl space-y-5"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3
+                    id="delete-plant-modal-title"
+                    style={{ color: '#202B26' }}
+                    className="text-base font-display font-bold text-[#202B26]"
+                  >
+                    Delete Plant?
+                  </h3>
+                  <p className="text-xs text-[#4D5E54] leading-relaxed">
+                    Are you sure you want to delete{' '}
+                    <span className="font-bold text-[#202B26]">
+                      {plantToDelete.nickname || plantToDelete.name}
+                    </span>
+                    ? This will permanently remove it from your garden database.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPlantToDelete(null)}
+                  className="px-4 py-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[#EBF5EE] text-[#4D5E54] text-xs font-bold border border-[var(--border)] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!plantToDelete?.id) return;
+                    const targetId = plantToDelete.id;
+                    const targetName = plantToDelete.nickname || plantToDelete.name;
+                    setPlantToDelete(null);
+                    handleRemovePlant(targetId);
+                    showToast(`${targetName} deleted from your garden`);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Confirm</span>
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -646,6 +724,7 @@ export const MyGarden: React.FC<MyGardenProps> = ({
                         onManualLog={handleQuickLogWithToast}
                         onPulseCheck={handlePulseCheck}
                         onUpdateNickname={handleUpdateNickname}
+                        onRemovePlant={(targetPlant) => setPlantToDelete(targetPlant)}
                         onTabChange={handleTabChange}
                         onInspectPlant={
                           onSelectPlant

@@ -492,6 +492,27 @@ export async function updatePlantNickname(plantId: string, nickname: string) {
   }
 }
 
+export async function deletePlantFromGarden(plantId: string) {
+  if (!auth.currentUser) throw new Error("Must be logged in to remove plants");
+  const path = `plants/${plantId}`;
+  try {
+    await deleteDoc(doc(db, 'plants', plantId));
+    // Best-effort background cleanup of reminders linked to this plant
+    void getPlantReminders(plantId)
+      .then((rems) =>
+        Promise.allSettled(
+          rems
+            .filter((r) => Boolean(r.id))
+            .map((r) => deleteDoc(doc(db, 'reminders', r.id!)))
+        )
+      )
+      .catch(() => {});
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+    throw err;
+  }
+}
+
 export async function getUserPlants(): Promise<SavedPlant[]> {
   if (!auth.currentUser) return [];
   const path = 'plants';

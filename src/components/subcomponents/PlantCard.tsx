@@ -17,7 +17,8 @@ import {
   Clock,
   Globe,
   Sun,
-  ArrowUpRight
+  ArrowUpRight,
+  Trash2
 } from 'lucide-react';
 import { SavedPlant, PlantReminder, CareLog, HealthHistoryEntry } from '../../services/firebase';
 import { PlantHealthChart } from './PlantHealthChart';
@@ -40,6 +41,7 @@ interface PlantCardProps {
   onTabChange: (plantId: string, tab: 'reminders' | 'history' | 'trends') => void;
   activeTab: 'reminders' | 'history' | 'trends';
   onInspectPlant?: () => void;
+  onRemovePlant?: (plant: SavedPlant) => void;
 }
 
 export const PlantCard: React.FC<PlantCardProps> = ({
@@ -55,7 +57,8 @@ export const PlantCard: React.FC<PlantCardProps> = ({
   onUpdateNickname,
   onTabChange,
   activeTab,
-  onInspectPlant
+  onInspectPlant,
+  onRemovePlant
 }) => {
   const [editingNickname, setEditingNickname] = useState(false);
   const [tempNickname, setTempNickname] = useState(plant.nickname || plant.name);
@@ -199,6 +202,18 @@ export const PlantCard: React.FC<PlantCardProps> = ({
                   >
                     <span>Details</span>
                     <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
+                {onRemovePlant && plant.id && (
+                  <button
+                    type="button"
+                    onClick={() => onRemovePlant(plant)}
+                    aria-label={`Remove ${plant.nickname || plant.name} from garden`}
+                    title="Remove plant from garden"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--surface-muted)] hover:bg-rose-50 text-[10px] font-semibold text-[#4D5E54] hover:text-rose-700 border border-[var(--border)] hover:border-rose-200 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Remove</span>
                   </button>
                 )}
               </div>

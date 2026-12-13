@@ -4,6 +4,7 @@ import { useNotifications } from './useNotifications';
 import { useAppState } from './useAppState';
 import { useAuth } from './useAuth';
 import { useScanQuota } from './useScanQuota';
+import { prefetchGarden } from './useGarden';
 import { DashboardPlant, GrowthMeasurement } from '../types/botanical';
 import { DEFAULT_PLANTS } from '../data/defaultPlants';
 import { PlantSpeciesGuide } from '../data/plantCareData';
@@ -260,6 +261,12 @@ export function useAppController() {
       setShowOnboarding(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (user && user.emailVerified) {
+      prefetchGarden(user.uid);
+    }
+  }, [user]);
 
   useEffect(() => {
     if (analysis) {
