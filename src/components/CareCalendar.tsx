@@ -360,10 +360,10 @@ export const CareCalendar: React.FC = () => {
   const getEventIcon = (type: string) => {
     switch (type) {
       case 'water': return <Droplets className="w-3.5 h-3.5 text-teal-700" />;
-      case 'fertilize': return <Sprout className="w-3.5 h-3.5 text-[var(--primary)]" />;
+      case 'fertilize': return <Sprout className="w-3.5 h-3.5 text-[#2C4718]" />;
       case 'prune': return <Scissors className="w-3.5 h-3.5 text-rose-700" />;
       case 'mist': return <Droplets className="w-3.5 h-3.5 text-sky-700" />;
-      default: return <Leaf className="w-3.5 h-3.5 text-[var(--primary)]" />;
+      default: return <Leaf className="w-3.5 h-3.5 text-[#2C4718]" />;
     }
   };
 
@@ -381,18 +381,18 @@ export const CareCalendar: React.FC = () => {
             exit={{ opacity: 0, y: -20 }}
             className="fixed top-20 right-6 z-50 max-w-md bg-[var(--surface-muted)] border border-[var(--primary)]/25 rounded-2xl p-4 shadow-2xl backdrop-blur-md flex items-start gap-3"
           >
-            <div className="p-2 rounded-xl bg-[var(--primary-soft)] text-[var(--primary)] shrink-0">
+            <div className="p-2 rounded-xl bg-[var(--primary-soft)] text-[#2C4718] shrink-0">
               <CalendarCheck2 className="w-5 h-5" />
             </div>
             <div className="space-y-1 flex-1 min-w-0">
-              <h5 className="text-xs font-bold text-[var(--text-primary)]">{calendarToast.title}</h5>
+              <h5 className="text-xs font-bold text-[#202B26]">{calendarToast.title}</h5>
               <p className="text-[11px] text-[#425449] leading-relaxed">{calendarToast.desc}</p>
               {calendarToast.link && (
                 <a
                   href={calendarToast.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-[var(--primary)] hover:text-[#1E3310] font-semibold mt-1 underline underline-offset-2"
+                  className="inline-flex items-center gap-1 text-[11px] text-[#2C4718] hover:text-[#1E3310] font-semibold mt-1 underline underline-offset-2"
                 >
                   <span>Open in Google Calendar</span>
                   <ExternalLink className="w-3 h-3" />
@@ -401,7 +401,7 @@ export const CareCalendar: React.FC = () => {
             </div>
             <button
               onClick={() => setCalendarToast(null)}
-              className="text-[#5A6D57] hover:text-[var(--primary)] p-1"
+              className="text-[#5A6D57] hover:text-[#2C4718] p-1"
             >
               <X className="w-4 h-4" />
             </button>
@@ -413,17 +413,17 @@ export const CareCalendar: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap mb-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--primary)] text-xs font-bold uppercase tracking-wider">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[#2C4718] text-xs font-bold uppercase tracking-wider">
               <CalendarIcon className="w-3.5 h-3.5" />
               Care Schedule & Neural Reminders
             </div>
-            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-mono text-[var(--primary)]">
-              <Globe className="w-3 h-3 text-[var(--primary)]" />
+            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-mono text-[#2C4718]">
+              <Globe className="w-3 h-3 text-[#2C4718]" />
               <span>{getUserTimezone()}</span>
-              <span className="text-[var(--primary)] font-bold">({getTimezoneDisplayOffset()})</span>
+              <span className="text-[#2C4718] font-bold">({getTimezoneDisplayOffset()})</span>
             </div>
           </div>
-          <h2 className="text-2xl md:text-4xl font-bold text-[var(--text-primary)] font-sans">
+          <h2 className="text-2xl md:text-4xl font-bold text-[#202B26] font-sans">
             Botanical Care Calendar
           </h2>
           <p className="text-xs md:text-sm text-[#5A6D57]">
@@ -434,7 +434,8 @@ export const CareCalendar: React.FC = () => {
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] font-bold text-xs md:text-sm rounded-xl transition-all shadow-[var(--shadow)] cursor-pointer"
+            style={{ backgroundColor: '#2C4718', color: '#FFFFFF' }}
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#2C4718] hover:bg-[#213712] text-white font-bold text-xs md:text-sm rounded-xl transition-all shadow-[var(--shadow)] cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add Care Task</span>
@@ -457,10 +458,10 @@ export const CareCalendar: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm md:text-base font-bold text-[var(--text-primary)]">Google Calendar Push Notifications</h3>
+                <h3 style={{ color: '#202B26' }} className="text-sm md:text-base font-bold text-[#202B26]">Google Calendar Push Notifications</h3>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                   isCalendarLinked 
-                    ? 'bg-[var(--primary-soft)]/65 border-[var(--primary)]/25 text-[var(--primary)]' 
+                    ? 'bg-[var(--primary-soft)]/65 border-[var(--primary)]/25 text-[#2C4718]' 
                     : 'bg-[var(--warning-bg)] border-amber-300/80 text-amber-700'
                 }`}>
                   {isCalendarLinked ? 'Connected' : 'OAuth Ready'}
@@ -495,7 +496,7 @@ export const CareCalendar: React.FC = () => {
             {!isCalendarLinked && (
               <button
                 onClick={handleConnectGoogleCalendar}
-                className="px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] text-[var(--text-primary)] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] text-[#202B26] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <span>Authorize Calendar</span>
               </button>
@@ -507,7 +508,7 @@ export const CareCalendar: React.FC = () => {
         <div className="pt-3 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3 text-[#5A6D57]">
             <span className="flex items-center gap-1">
-              <CalendarCheck2 className="w-3.5 h-3.5 text-[var(--primary)]" />
+              <CalendarCheck2 className="w-3.5 h-3.5 text-[#2C4718]" />
               <span><strong>{syncedCount}</strong> of <strong>{events.length}</strong> tasks synchronized</span>
             </span>
             <span>•</span>
@@ -522,7 +523,7 @@ export const CareCalendar: React.FC = () => {
             <select
               value={reminderLeadTime}
               onChange={(e) => setReminderLeadTime(Number(e.target.value))}
-              className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-lg px-2.5 py-1 text-[11px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)] cursor-pointer"
+              className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-lg px-2.5 py-1 text-[11px] text-[#202B26] focus:outline-none focus:border-[var(--primary)] cursor-pointer"
             >
               <option value={15}>15 Minutes Before</option>
               <option value={30}>30 Minutes Before</option>
@@ -540,8 +541,8 @@ export const CareCalendar: React.FC = () => {
         <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-5 shadow-lg space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-[var(--text-primary)]">Upcoming Care Schedule</h3>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--primary-soft)]/65 text-[var(--primary)] text-xs font-semibold">
+              <h3 className="text-sm font-bold text-[#202B26]">Upcoming Care Schedule</h3>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--primary-soft)]/65 text-[#2C4718] text-xs font-semibold">
                 {pendingCount} Pending
               </span>
             </div>
@@ -561,7 +562,7 @@ export const CareCalendar: React.FC = () => {
             if (flatCloudReminders.length === 0) return null;
             return (
               <div className="space-y-2 pb-3 border-b border-[var(--border)]">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--primary)]">
+                <div className="flex items-center justify-between text-xs font-bold text-[#2C4718]">
                   <span>Cloud Garden Reminders ({flatCloudReminders.length})</span>
                   <span className="text-[10px] font-medium text-[#5A6D57]">Synced with My Garden & Guide</span>
                 </div>
@@ -573,7 +574,7 @@ export const CareCalendar: React.FC = () => {
                       className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)]"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                        <div className="text-xs font-bold text-[#202B26] truncate">
                           {plant.nickname || plant.name} — <span className="capitalize">{rem.type}</span>
                         </div>
                         <div className="text-[11px] text-[#425449]">
@@ -628,7 +629,7 @@ export const CareCalendar: React.FC = () => {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className={`text-sm font-bold truncate ${evt.completed ? 'line-through text-[#5A6D57]' : 'text-[var(--text-primary)]'}`}>
+                        <p className={`text-sm font-bold truncate ${evt.completed ? 'line-through text-[#5A6D57]' : 'text-[#202B26]'}`}>
                           {evt.plantName}
                         </p>
                         
@@ -646,7 +647,7 @@ export const CareCalendar: React.FC = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A6D57] mt-1">
-                        <span className="capitalize text-[var(--primary)] font-semibold">{evt.type}</span>
+                        <span className="capitalize text-[#2C4718] font-semibold">{evt.type}</span>
                         <span>•</span>
                         <span className="text-[#425449]">{evt.date}</span>
                         {evt.time && (
@@ -697,13 +698,13 @@ export const CareCalendar: React.FC = () => {
                       <button
                         onClick={(e) => handleSyncSingleEvent(evt, e)}
                         disabled={syncingEventId === evt.id}
-                        className="px-2.5 py-1.5 rounded-lg bg-[var(--primary-soft)] hover:bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                        className="px-2.5 py-1.5 rounded-lg bg-[var(--primary-soft)] hover:bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[#2C4718] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                         title="Sync this task to Google Calendar with push notification"
                       >
                         {syncingEventId === evt.id ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-[var(--primary)]" />
+                          <Loader2 className="w-3 h-3 animate-spin text-[#2C4718]" />
                         ) : (
-                          <CalendarIcon className="w-3 h-3 text-[var(--primary)]" />
+                          <CalendarIcon className="w-3 h-3 text-[#2C4718]" />
                         )}
                         <span>Sync Cal</span>
                       </button>
@@ -712,7 +713,7 @@ export const CareCalendar: React.FC = () => {
                     {/* Task Completion Checkbox */}
                     <button 
                       className={`p-1.5 rounded-lg transition-colors ${
-                        evt.completed ? 'text-[var(--primary)] bg-[var(--primary-soft)]/65' : 'text-[var(--text-secondary)] hover:text-[#1E3310]'
+                        evt.completed ? 'text-[#2C4718] bg-[var(--primary-soft)]/65' : 'text-[#4B5E52] hover:text-[#1E3310]'
                       }`}
                     >
                       <CheckCircle2 className="w-5 h-5" />
@@ -728,22 +729,22 @@ export const CareCalendar: React.FC = () => {
         <div className="space-y-6">
           {/* Google Notification Specs */}
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-5 shadow-lg space-y-3.5">
-            <div className="flex items-center gap-2 text-[var(--primary)] text-xs font-bold uppercase tracking-wider">
+            <div className="flex items-center gap-2 text-[#2C4718] text-xs font-bold uppercase tracking-wider">
               <Bell className="w-4 h-4" />
               <span>Push Alert Integration</span>
             </div>
-            <h4 className="text-sm font-bold text-[var(--text-primary)]">How Notifications Work</h4>
+            <h4 className="text-sm font-bold text-[#202B26]">How Notifications Work</h4>
             <ul className="space-y-2 text-xs text-[#425449]">
               <li className="flex items-start gap-2">
-                <span className="text-[var(--primary)] font-bold">•</span>
+                <span className="text-[#2C4718] font-bold">•</span>
                 <span>Events are written directly to your primary Google Calendar.</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-[var(--primary)] font-bold">•</span>
+                <span className="text-[#2C4718] font-bold">•</span>
                 <span>Google Calendar delivers high-priority sound & banner push alerts to Android, iOS, Apple Watch, and Wear OS devices.</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-[var(--primary)] font-bold">•</span>
+                <span className="text-[#2C4718] font-bold">•</span>
                 <span>Full botanical care instructions and NPK ratios are embedded in the calendar event description.</span>
               </li>
             </ul>
@@ -755,7 +756,7 @@ export const CareCalendar: React.FC = () => {
               <Sun className="w-4 h-4" />
               <span>Microclimate Alert</span>
             </div>
-            <h4 className="text-sm font-bold text-[var(--text-primary)]">Summer Hydration Protocol</h4>
+            <h4 className="text-sm font-bold text-[#202B26]">Summer Hydration Protocol</h4>
             <p className="text-xs text-[#425449] leading-relaxed">
               Ambient temperature is trending high. Ensure plants with delicate roots (like Peace Lilies and Rose saplings) receive water early in the morning before heat peaks.
             </p>
@@ -778,7 +779,7 @@ export const CareCalendar: React.FC = () => {
                   <ShieldAlert className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-[var(--text-primary)]">Remove Calendar Event?</h3>
+                  <h3 className="text-base font-bold text-[#202B26]">Remove Calendar Event?</h3>
                   <p className="text-xs text-[#5A6D57]">Google Calendar Deletion Confirmation</p>
                 </div>
               </div>
@@ -798,7 +799,7 @@ export const CareCalendar: React.FC = () => {
                   type="button"
                   onClick={() => setConfirmDeleteModal({ isOpen: false, event: null })}
                   disabled={isDeletingFromCalendar}
-                  className="px-4 py-2 rounded-xl text-[#5A6D57] hover:text-[var(--primary)] text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-[#5A6D57] hover:text-[#2C4718] text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -832,12 +833,12 @@ export const CareCalendar: React.FC = () => {
           <div className="bg-[var(--surface)] border border-[var(--primary)]/25 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
               <div className="flex items-center gap-2">
-                <CalendarIcon className="w-4 h-4 text-[var(--primary)]" />
-                <h3 className="text-base font-bold text-[var(--text-primary)]">Add Care Task</h3>
+                <CalendarIcon className="w-4 h-4 text-[#2C4718]" />
+                <h3 style={{ color: '#202B26' }} className="text-base font-bold text-[#202B26]">Add Care Task</h3>
               </div>
               <button
                 onClick={() => setShowAddModal(false)}
-                className="text-[#5A6D57] hover:text-[var(--primary)]"
+                className="text-[#5A6D57] hover:text-[#2C4718]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -850,7 +851,7 @@ export const CareCalendar: React.FC = () => {
                   type="text" 
                   value={newPlantName} 
                   onChange={(e) => setNewPlantName(e.target.value)} 
-                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)]"
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[#202B26] focus:outline-none focus:border-[var(--primary)]"
                   required
                 />
               </div>
@@ -861,7 +862,7 @@ export const CareCalendar: React.FC = () => {
                   <select 
                     value={newType} 
                     onChange={(e: any) => setNewType(e.target.value)} 
-                    className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)]"
+                    className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[#202B26] focus:outline-none focus:border-[var(--primary)]"
                   >
                     <option value="water">💧 Watering</option>
                     <option value="fertilize">🌱 Fertilizing</option>
@@ -877,7 +878,7 @@ export const CareCalendar: React.FC = () => {
                     type="date" 
                     value={newDate} 
                     onChange={(e) => setNewDate(e.target.value)} 
-                    className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)]"
+                    className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[#202B26] focus:outline-none focus:border-[var(--primary)]"
                     required
                   />
                 </div>
@@ -886,7 +887,7 @@ export const CareCalendar: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[#5A6D57] font-semibold">Time of Day</label>
-                  <span className="text-[10px] text-[var(--primary)] font-mono flex items-center gap-1">
+                  <span className="text-[10px] text-[#2C4718] font-mono flex items-center gap-1">
                     <Globe className="w-3 h-3" />
                     {getUserTimezone()} ({getTimezoneDisplayOffset()})
                   </span>
@@ -895,7 +896,7 @@ export const CareCalendar: React.FC = () => {
                   type="time" 
                   value={newTime} 
                   onChange={(e) => setNewTime(e.target.value)} 
-                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)]"
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[#202B26] focus:outline-none focus:border-[var(--primary)]"
                 />
               </div>
 
@@ -906,7 +907,7 @@ export const CareCalendar: React.FC = () => {
                   value={newNotes} 
                   placeholder="e.g. Check topsoil with moisture probe" 
                   onChange={(e) => setNewNotes(e.target.value)} 
-                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)]"
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3 py-2 text-[#202B26] focus:outline-none focus:border-[var(--primary)]"
                 />
               </div>
 
@@ -929,14 +930,15 @@ export const CareCalendar: React.FC = () => {
                   type="button"
                   onClick={() => setShowAddModal(false)}
                   disabled={isAddingWithSync}
-                  className="px-4 py-2 rounded-xl text-[#5A6D57] hover:text-[var(--primary)]"
+                  className="px-4 py-2 rounded-xl text-[#5A6D57] hover:text-[#2C4718]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isAddingWithSync}
-                  className="px-4 py-2 bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] font-bold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: '#2C4718', color: '#FFFFFF' }}
+                  className="px-4 py-2 bg-[#2C4718] hover:bg-[#213712] text-white font-bold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isAddingWithSync ? (
                     <>

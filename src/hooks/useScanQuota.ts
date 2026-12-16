@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { useSubscription } from './useSubscription';
+import { getUserScanQuota, saveUserScanQuota } from '../services/firebase';
 
 export const FREE_MONTHLY_SCANS = 5;
 export const PRO_MONTHLY_SCANS = 25;
@@ -9,6 +10,8 @@ interface StoredScanQuota {
   month: string;
   count: number;
 }
+
+const cloudQuotaFetchCache = new Map<string, Promise<number | null>>();
 
 function getCurrentMonthKey(date = new Date()): string {
   const year = date.getFullYear();
@@ -70,6 +73,54 @@ export function useScanQuota() {
     };
   }, [syncFromStorage]);
 
+  useEffect(() => {
+    if (!uid) return;
+    let cancelled = false;
+    const currentMonth = getCurrentMonthKey();
+
+    let fetchPromise = cloudQuotaFetchCache.get(`${uid}:${currentMonth}`);
+    if (!fetchPromise) {
+      fetchPromise = getUserScanQuota(uid).then((cloudQuota) => {
+        if (cloudQuota && cloudQuota.month === currentMonth) {
+          return cloudQuota.count;
+        }
+        return null;
+      });
+      cloudQuotaFetchCache.set(`${uid}:${currentMonth}`, fetchPromise);
+    }
+
+    fetchPromise.then((cloudCount) => {
+      if (cancelled) return;
+      const localCount = readStoredCount(uid);
+
+      if (cloudCount !== null) {
+        if (cloudCount !== localCount) {
+          const authoritative = Math.max(cloudCount, localCount);
+          try {
+            localStorage.setItem(
+              getStorageKey(uid),
+              JSON.stringify({ month: currentMonth, count: authoritative })
+            );
+          } catch {
+            // ignore storage errors
+          }
+          if (authoritative > cloudCount) {
+            void saveUserScanQuota(currentMonth, authoritative);
+          }
+          setUsed(authoritative);
+          window.dispatchEvent(new CustomEvent('floravia_scan_quota_changed'));
+        }
+      } else if (localCount > 0) {
+        // First sync from local to cloud if Firestore has no record for this month yet
+        void saveUserScanQuota(currentMonth, localCount);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
   const limit = isPro ? PRO_MONTHLY_SCANS : FREE_MONTHLY_SCANS;
   const remaining = Math.max(0, limit - used);
   const canScan = remaining > 0;
@@ -85,6 +136,11 @@ export function useScanQuota() {
       localStorage.setItem(key, JSON.stringify({ month: currentMonth, count: nextCount }));
     } catch {
       // ignore storage errors
+    }
+
+    if (uid) {
+      cloudQuotaFetchCache.set(`${uid}:${currentMonth}`, Promise.resolve(nextCount));
+      void saveUserScanQuota(currentMonth, nextCount);
     }
 
     setUsed(nextCount);

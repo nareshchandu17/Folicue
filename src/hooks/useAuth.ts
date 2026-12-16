@@ -21,6 +21,7 @@ export function useAuth() {
   const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [isCheckingVerification, setIsCheckingVerification] = useState(false);
   const [userRole, setUserRole] = useState<CommunityRole>('member');
+  const [, setProfileVersion] = useState(0);
 
   const resolveUserRole = useCallback(async (currentUser: User | null) => {
     if (!currentUser) {
@@ -67,7 +68,18 @@ export function useAuth() {
       syncUserState(currentUser);
     });
 
-    return () => unsubscribe();
+    const handleProfileUpdated = () => {
+      if (auth.currentUser) {
+        setUser(auth.currentUser);
+        setProfileVersion((v) => v + 1);
+      }
+    };
+    window.addEventListener('floravia_profile_updated', handleProfileUpdated);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('floravia_profile_updated', handleProfileUpdated);
+    };
   }, [syncUserState]);
 
   // Reload current user state from Firebase
@@ -79,6 +91,7 @@ export function useAuth() {
       await auth.currentUser.getIdToken(true);
       const refreshedUser = auth.currentUser;
       syncUserState(refreshedUser);
+      setProfileVersion((v) => v + 1);
       return !!refreshedUser?.emailVerified;
     } catch (err) {
       console.warn("Failed to reload user:", err);

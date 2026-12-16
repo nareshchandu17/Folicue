@@ -45,7 +45,7 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
-import { savePlantToGarden, signIn } from '../services/firebase';
+import { savePlantToGarden, signIn, updatePlantNickname } from '../services/firebase';
 import { SeasonalAdviceWidget } from './SeasonalAdviceWidget';
 import { DashboardEmptyState } from './subcomponents/DashboardEmptyState';
 import { MicroclimateCard } from './MicroclimateCard';
@@ -164,20 +164,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
     setIsSaving(true);
     try {
-      await savePlantToGarden({
-        name: currentPlant.name,
-        nickname: nickname.trim() || undefined,
-        scientificName: currentPlant.scientificName,
-        healthScore: currentPlant.healthScore,
-        mood: currentPlant.mood,
-        imageUrl: currentPlant.imageUrl,
-        predictedNeeds: {
-          watering: currentPlant.priorityAdjustments?.soilHydro || 'Water when topsoil is dry',
-          light: currentPlant.priorityAdjustments?.luminance || 'Bright indirect light',
-          fertilizing: 'Every 4-6 weeks with balanced organic plant food'
+      const isTransientId =
+        currentPlant.id.startsWith('scanned-') ||
+        currentPlant.id.startsWith('guide-plant-') ||
+        currentPlant.id.startsWith('cloud-plant-');
+
+      if (!isTransientId) {
+        if (nickname.trim() && nickname.trim() !== (currentPlant.nickname || '')) {
+          await updatePlantNickname(currentPlant.id, nickname.trim());
+          window.dispatchEvent(new CustomEvent('floravia_garden_changed'));
         }
-      });
-      setIsSaved(true);
+        setIsSaved(true);
+      } else {
+        await savePlantToGarden({
+          name: currentPlant.name,
+          nickname: nickname.trim() || undefined,
+          scientificName: currentPlant.scientificName,
+          healthScore: currentPlant.healthScore,
+          mood: currentPlant.mood,
+          imageUrl: currentPlant.imageUrl,
+          predictedNeeds: {
+            watering: currentPlant.priorityAdjustments?.soilHydro || 'Water when topsoil is dry',
+            light: currentPlant.priorityAdjustments?.luminance || 'Bright indirect light',
+            fertilizing: 'Every 4-6 weeks with balanced organic plant food'
+          }
+        });
+        setIsSaved(true);
+      }
     } catch (err) {
       console.error(err);
     } finally {

@@ -149,7 +149,8 @@ export const Profile: React.FC<ProfileProps> = ({
     enabled: notificationsEnabled, 
     isToggling: togglingNotifs, 
     toggle: toggleNotifications,
-    notify
+    notify,
+    setToast
   } = useNotifications();
   const { speak, isSpeaking, stopSpeaking } = useVoice();
 
@@ -197,6 +198,8 @@ export const Profile: React.FC<ProfileProps> = ({
   const [formErrorMsg, setFormErrorMsg] = useState<string | null>(null);
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const [customAvatarUrl, setCustomAvatarUrl] = useState('');
+  const [customAvatarError, setCustomAvatarError] = useState<string | null>(null);
+  const [avatarImgError, setAvatarImgError] = useState(false);
 
   // Security & Auth State
   const [isSendingReset, setIsSendingReset] = useState(false);
@@ -338,8 +341,8 @@ export const Profile: React.FC<ProfileProps> = ({
       errors.displayName = 'Display name must be at least 2 characters.';
     } else if (trimmedName.length > 60) {
       errors.displayName = 'Display name cannot exceed 60 characters.';
-    } else if (!/^[a-zA-Z0-9\s._'-]+$/.test(trimmedName)) {
-      errors.displayName = 'Display name contains invalid special characters.';
+    } else if (/[\u0000-\u001F\u007F]/.test(trimmedName)) {
+      errors.displayName = 'Display name contains invalid control characters.';
     }
 
     if (data.bio && data.bio.length > 250) {
@@ -414,22 +417,51 @@ export const Profile: React.FC<ProfileProps> = ({
       setInitialFormData(formData);
       setUserTimezoneCache(formData.timezone);
 
-      setFormSuccessMsg("Profile successfully saved to Firestore and synchronized.");
-      notify("Profile Synchronized", "Your botanical profile changes were written to Firestore.", "success");
+      setFormSuccessMsg("Profile saved and synced across your account.");
+      setToast({
+        title: "Profile Saved",
+        body: "Your profile details have been updated.",
+        type: "success"
+      });
       setTimeout(() => setFormSuccessMsg(null), 4000);
     } catch (err: any) {
       console.error("Failed to save profile to Firestore:", err);
-      const msg = err?.message || "Failed to write profile to Firestore.";
+      const msg = err?.message || "Failed to save profile changes.";
       setFormErrorMsg(msg);
-      notify("Save Failed", msg, "error");
+      setToast({ title: "Save Failed", body: msg, type: "error" });
     } finally {
       setIsSavingForm(false);
     }
   };
 
-  const handleSelectAvatar = async (url: string) => {
+  const handleSelectAvatar = (url: string) => {
+    setAvatarImgError(false);
+    setCustomAvatarError(null);
     handleFieldChange('photoURL', url);
     setIsAvatarModalOpen(false);
+  };
+
+  const handleApplyCustomAvatarUrl = () => {
+    const trimmed = customAvatarUrl.trim();
+    if (!trimmed) {
+      setCustomAvatarError('Please enter an image URL.');
+      return;
+    }
+    if (trimmed.length > 500) {
+      setCustomAvatarError('Image URL must be 500 characters or fewer.');
+      return;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        setCustomAvatarError('URL must start with https:// or http://.');
+        return;
+      }
+    } catch {
+      setCustomAvatarError('Please enter a valid image URL.');
+      return;
+    }
+    handleSelectAvatar(trimmed);
   };
 
   const handleSendPasswordReset = async () => {
@@ -476,10 +508,14 @@ export const Profile: React.FC<ProfileProps> = ({
     setSavingPrefs(true);
     try {
       await saveUserPreferences({ specialInterests: updated });
-      setPrefs((prev) => prev ? { ...prev, specialInterests: updated } : null);
-      notify("Specialization Saved", "Sage focus areas updated in Firestore.", "success");
-    } catch (err) {
+      setPrefs((prev) => ({
+        ...(prev || { userId: user?.uid || '', updatedAt: null }),
+        specialInterests: updated
+      }));
+      setToast({ title: "Specialization Saved", body: "Your plant focus areas have been updated.", type: "success" });
+    } catch (err: any) {
       console.error("Failed to update specialization:", err);
+      setToast({ title: "Update Failed", body: err?.message || "Could not save specialization.", type: "error" });
     } finally {
       setSavingPrefs(false);
     }
@@ -489,10 +525,14 @@ export const Profile: React.FC<ProfileProps> = ({
     setSavingPrefs(true);
     try {
       await saveUserPreferences({ sageTone: tone });
-      setPrefs((prev) => prev ? { ...prev, sageTone: tone } : null);
-      notify("Advisory Tone Updated", `Sage persona adjusted to ${tone}.`, "success");
-    } catch (err) {
+      setPrefs((prev) => ({
+        ...(prev || { userId: user?.uid || '', updatedAt: null }),
+        sageTone: tone
+      }));
+      setToast({ title: "Advisory Tone Updated", body: `Sage tone set to ${tone}.`, type: "success" });
+    } catch (err: any) {
       console.error("Failed to update tone:", err);
+      setToast({ title: "Update Failed", body: err?.message || "Could not save Sage tone.", type: "error" });
     } finally {
       setSavingPrefs(false);
     }
@@ -518,13 +558,13 @@ export const Profile: React.FC<ProfileProps> = ({
   const triggerTestNotification = async () => {
     try {
       await notify(
-        "🌿 Folicue Botanical Alert", 
-        `Temporal link active in ${activeTimezone}. Optimal turgor checks scheduled for ${formData.preferredReminderTime}.`,
-        "success"
+        "Test Reminder",
+        `Care reminders are active for ${activeTimezone} at ${formData.preferredReminderTime}.`,
+        "reminder"
       );
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification("🌿 Folicue System Check", {
-          body: `Temporal care alerts online for ${activeTimezone}.`,
+        new Notification("Folicue Reminder Check", {
+          body: `Care reminders are active for ${activeTimezone}.`,
           icon: '/icon-192.png'
         });
       }
@@ -542,25 +582,48 @@ export const Profile: React.FC<ProfileProps> = ({
   };
 
   const handleUpdateTempUnit = async (unit: 'celsius' | 'fahrenheit') => {
+    const prevUnit = tempUnit;
     setTempUnit(unit);
     localStorage.setItem('floravia_temp_unit', unit);
-    await saveUserPreferences({ temperatureUnit: unit });
+    window.dispatchEvent(new CustomEvent('floravia_preferences_changed', { detail: { tempUnit: unit } }));
+    try {
+      await saveUserPreferences({ temperatureUnit: unit });
+      setToast({ title: "Temperature Unit Saved", body: `Display set to ${unit === 'celsius' ? 'Celsius (°C)' : 'Fahrenheit (°F)'}.`, type: "success" });
+    } catch (err: any) {
+      setTempUnit(prevUnit);
+      localStorage.setItem('floravia_temp_unit', prevUnit);
+      setToast({ title: "Save Failed", body: err?.message || "Could not save temperature preference.", type: "error" });
+    }
   };
 
   const handleUpdateDateFormat = (format: 'MDY' | 'DMY') => {
     setDateFormat(format);
     localStorage.setItem('floravia_date_format', format);
+    window.dispatchEvent(new CustomEvent('floravia_preferences_changed', { detail: { dateFormat: format } }));
+    setToast({ title: "Date Format Updated", body: `Date format set to ${format === 'MDY' ? 'MMM DD, YYYY' : 'DD MMM YYYY'}.`, type: "success" });
   };
 
   const handleUpdateDensity = (density: 'spacious' | 'compact') => {
     setVisualDensity(density);
     localStorage.setItem('floravia_visual_density', density);
+    document.documentElement.dataset.density = density;
+    window.dispatchEvent(new CustomEvent('floravia_preferences_changed', { detail: { visualDensity: density } }));
+    setToast({ title: "Layout Density Updated", body: `Visual density set to ${density}.`, type: "success" });
   };
 
   const handleUpdateVoiceAutoPlay = async (enabled: boolean) => {
+    const prevVal = voiceAutoPlay;
     setVoiceAutoPlay(enabled);
     localStorage.setItem('floravia_voice_auto_speak', String(enabled));
-    await saveUserPreferences({ voiceAutoPlay: enabled });
+    window.dispatchEvent(new CustomEvent('floravia_preferences_changed', { detail: { voiceAutoPlay: enabled } }));
+    try {
+      await saveUserPreferences({ voiceAutoPlay: enabled });
+      setToast({ title: "Voice Setting Saved", body: `Auto-speak ${enabled ? 'enabled' : 'disabled'}.`, type: "success" });
+    } catch (err: any) {
+      setVoiceAutoPlay(prevVal);
+      localStorage.setItem('floravia_voice_auto_speak', String(prevVal));
+      setToast({ title: "Save Failed", body: err?.message || "Could not save voice preference.", type: "error" });
+    }
   };
 
   const handleExportSanctuaryData = async () => {
@@ -602,6 +665,11 @@ export const Profile: React.FC<ProfileProps> = ({
 
   const handleClearCache = () => {
     try {
+      if (user?.uid) {
+        localStorage.removeItem(`floravia_local_garden_${user.uid}`);
+      }
+      localStorage.removeItem('floravia_local_garden_guest');
+      localStorage.removeItem('floravia_local_garden');
       localStorage.removeItem('floravia_local_garden_cache');
       localStorage.removeItem('floravia_scanned_plant_cache');
       setCacheClearedMsg("Offline cache purged successfully.");
@@ -609,6 +677,7 @@ export const Profile: React.FC<ProfileProps> = ({
       notify("Cache Purged", "Temporary local image cache cleared.", "info");
     } catch (err) {
       console.error("Cache clear failure:", err);
+      notify("Cache Clear Failed", "Could not clear local browser cache.", "error");
     }
   };
 
@@ -707,15 +776,17 @@ export const Profile: React.FC<ProfileProps> = ({
           <div className="flex items-center gap-5">
             {/* User Avatar with Edit Trigger */}
             <div className="relative group cursor-pointer" onClick={() => setIsAvatarModalOpen(true)}>
-              {formData.photoURL ? (
+              {formData.photoURL && !avatarImgError ? (
                 <img 
                   src={formData.photoURL} 
                   alt={formData.displayName || 'Botanist'} 
+                  onError={() => setAvatarImgError(true)}
+                  referrerPolicy="no-referrer"
                   className="w-20 h-20 rounded-2xl border-2 border-[var(--primary)]/25 shadow-lg object-cover group-hover:brightness-90 transition-all" 
                 />
               ) : (
                 <div className="w-20 h-20 rounded-2xl bg-[var(--surface-muted)] border-2 border-[var(--primary)]/25 flex items-center justify-center text-[var(--primary)] text-2xl font-bold shadow-inner">
-                  {formData.displayName?.charAt(0) || user.email?.charAt(0) || 'B'}
+                  {(formData.displayName || user.email || 'B').charAt(0).toUpperCase()}
                 </div>
               )}
               <div className="absolute inset-0 bg-black/60 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-[10px] text-white font-bold uppercase tracking-wider text-center p-1">
@@ -790,7 +861,7 @@ export const Profile: React.FC<ProfileProps> = ({
                     : 'bg-[var(--surface-muted)]/80 text-[#425449] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)]/65 border border-[var(--border)]'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--text-primary)]' : 'text-[var(--primary)]'}`} />
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--surface)]' : 'text-[var(--primary)]'}`} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -1336,6 +1407,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={triggerTestNotification}
                   className="px-4 py-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/70 border border-[var(--primary)]/25 text-[var(--primary)] text-xs font-bold transition-all cursor-pointer shrink-0"
                 >
@@ -1343,6 +1415,33 @@ export const Profile: React.FC<ProfileProps> = ({
                 </button>
               </div>
             </div>
+
+            {hasUnsavedChanges && (
+              <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs text-amber-700 font-medium">
+                  You have unsaved timezone or schedule changes.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetForm}
+                    disabled={isSavingForm}
+                    className="px-4 py-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/70 border border-[var(--border)] text-[#425449] text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => void handleSaveProfileForm(e as any)}
+                    disabled={isSavingForm}
+                    className="px-5 py-2 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shadow-sm"
+                  >
+                    {isSavingForm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{isSavingForm ? 'Saving...' : 'Save Timezone'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1769,12 +1868,13 @@ export const Profile: React.FC<ProfileProps> = ({
               <div className="grid grid-cols-4 gap-3 max-h-64 overflow-y-auto pr-1">
                 {CURATED_AVATARS.map((av) => (
                   <button
+                    type="button"
                     key={av.id}
                     onClick={() => handleSelectAvatar(av.url)}
                     className="group relative rounded-xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)]/50 transition-all cursor-pointer aspect-square"
                   >
                     <img src={av.url} alt={av.label} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
-                    <span className="absolute inset-x-0 bottom-0 bg-[#202B26]/45 text-[9px] text-[var(--text-primary)] p-1 text-center truncate">
+                    <span className="absolute inset-x-0 bottom-0 bg-[#202B26]/75 text-[9px] text-white p-1 text-center truncate">
                       {av.label}
                     </span>
                   </button>
@@ -1788,21 +1888,36 @@ export const Profile: React.FC<ProfileProps> = ({
                   <input
                     type="url"
                     value={customAvatarUrl}
-                    onChange={(e) => setCustomAvatarUrl(e.target.value)}
+                    onChange={(e) => {
+                      setCustomAvatarUrl(e.target.value);
+                      if (customAvatarError) setCustomAvatarError(null);
+                    }}
                     placeholder="https://example.com/avatar.jpg"
                     className="flex-1 bg-[var(--surface-muted)] border border-[var(--primary)]/25 rounded-xl px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--primary)]"
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      if (customAvatarUrl.trim()) handleSelectAvatar(customAvatarUrl.trim());
-                    }}
+                    onClick={handleApplyCustomAvatarUrl}
                     disabled={!customAvatarUrl.trim()}
                     className="px-4 py-2 rounded-xl bg-[var(--primary)] hover:bg-[#213712] disabled:opacity-40 text-[var(--surface)] font-bold text-xs cursor-pointer shrink-0"
                   >
                     Apply URL
                   </button>
                 </div>
+                {customAvatarError && (
+                  <p className="text-[11px] text-rose-700 font-medium">{customAvatarError}</p>
+                )}
+                {formData.photoURL && (
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAvatar('')}
+                      className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+                    >
+                      Remove Avatar (Use Initials)
+                    </button>
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>

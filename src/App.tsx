@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Leaf, Sparkles, Activity, Bell, X } from 'lucide-react';
+import { Leaf, CheckCircle2, AlertTriangle, Activity, Bell, X } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 import { Sidebar, NavigationTab } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
@@ -205,6 +205,9 @@ export default function App() {
                     onSelectPlant={(p) => { c.setCurrentPlant(p); c.setActiveTab('home'); }}
                     onOpenAuthModal={() => c.openAuthModal('login')}
                     onNavigateToTab={(tab) => c.setActiveTab(tab as NavigationTab)}
+                    selectedCity={c.selectedCity}
+                    weatherTemp={c.weatherTemp}
+                    weatherHumidity={c.weatherHumidity}
                   />
                 </motion.div>
               )}
@@ -278,8 +281,18 @@ export default function App() {
         {c.toast && (
           <motion.div initial={{ opacity: 0, x: 80, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="fixed top-6 right-6 z-[100] max-w-sm w-full">
             <div className={`p-4 rounded-2xl bg-[var(--surface)] border ${c.toast.type === 'success' ? 'border-[var(--accent-strong)]' : 'border-[var(--border)]'} shadow-[var(--shadow)] flex items-start gap-3`}>
-              <div className="p-2 rounded-xl shrink-0 bg-[#EBF5EE] text-[#1B4332]">
-                {c.toast.type === 'success' ? <Sparkles className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
+              <div className={`p-2 rounded-xl shrink-0 ${
+                c.toast.type === 'warning' || c.toast.type === 'error'
+                  ? 'bg-amber-50 text-amber-700'
+                  : 'bg-[#EBF5EE] text-[#1B4332]'
+              }`}>
+                {c.toast.type === 'success' ? (
+                  <CheckCircle2 className="w-5 h-5" />
+                ) : c.toast.type === 'warning' || c.toast.type === 'error' ? (
+                  <AlertTriangle className="w-5 h-5" />
+                ) : (
+                  <Bell className="w-5 h-5" />
+                )}
               </div>
               <div className="flex-1">
                 <div className="flex items-center justify-between">

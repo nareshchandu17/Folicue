@@ -59,15 +59,31 @@ service cloud.firestore {
 
     function isValidPlantCreate(data) {
       return data.keys().hasAll(['userId', 'name', 'scientificName', 'createdAt'])
-        && (data.keys().size() >= 4 && data.keys().size() <= 8)
+        && data.keys().hasOnly([
+          'userId',
+          'name',
+          'nickname',
+          'scientificName',
+          'healthScore',
+          'mood',
+          'assessmentStatus',
+          'source',
+          'imageUrl',
+          'predictedNeeds',
+          'createdAt'
+        ])
+        && (data.keys().size() >= 4 && data.keys().size() <= 11)
         && data.userId == request.auth.uid
         && data.name is string && data.name.size() > 0 && data.name.size() <= 200
         && (!('nickname' in data) || (data.nickname == null || (data.nickname is string && data.nickname.size() <= 100)))
         && data.scientificName is string && data.scientificName.size() <= 200
         && data.createdAt == request.time
-        && (!('healthScore' in data) || data.healthScore is int)
-        && (!('mood' in data) || data.mood is string)
-        && (!('predictedNeeds' in data) || data.predictedNeeds is map);
+        && (!('healthScore' in data) || data.healthScore == null || (data.healthScore is int && data.healthScore >= 0 && data.healthScore <= 100))
+        && (!('mood' in data) || (data.mood is string && data.mood.size() <= 100))
+        && (!('assessmentStatus' in data) || (data.assessmentStatus is string && data.assessmentStatus in ['assessed', 'unassessed']))
+        && (!('source' in data) || (data.source is string && data.source in ['guide', 'scan', 'manual']))
+        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 1000000))
+        && (!('predictedNeeds' in data) || (data.predictedNeeds is map && data.predictedNeeds.keys().size() <= 20));
     }
 
     match /plants/{plantId} {

@@ -8,9 +8,10 @@ import { prefetchGarden } from './useGarden';
 import { DashboardPlant, GrowthMeasurement } from '../types/botanical';
 import { DEFAULT_PLANTS } from '../data/defaultPlants';
 import { PlantSpeciesGuide } from '../data/plantCareData';
-import { savePlantToGarden } from '../services/firebase';
-import { buildUnassessedSavedPlantPayload, buildUnassessedDashboardPlant } from '../utils/guideGardenMapper';
+import { savePlantToGarden, getUserPlants } from '../services/firebase';
+import { buildUnassessedSavedPlantPayload, buildUnassessedDashboardPlant, savedPlantToDashboardPlant } from '../utils/guideGardenMapper';
 import { POPULAR_CITY_WEATHER } from '../services/weather';
+import { compressImage } from '../utils/imageCompressor';
 
 const VALID_TABS: readonly NavigationTab[] = [
   'home',
@@ -37,6 +38,25 @@ export function getTabFromUrl(): NavigationTab {
     return cleanHash as NavigationTab;
   }
   return 'home';
+}
+
+const getGardenStorageKey = (uid?: string) =>
+  uid ? `floravia_local_garden_${uid}` : 'floravia_local_garden_guest';
+
+function readScopedGarden(uid?: string): DashboardPlant[] {
+  try {
+    const saved = localStorage.getItem(getGardenStorageKey(uid));
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        const defaultIds = new Set(DEFAULT_PLANTS.map(p => p.id));
+        return parsed.filter(p => !defaultIds.has(p.id));
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
 }
 
 export function useAppController() {
@@ -81,52 +101,15 @@ export function useAppController() {
     mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeTab]);
 
-  const [gardenPlants, setGardenPlants] = useState<DashboardPlant[]>(() => {
-    try {
-      const saved = localStorage.getItem('floravia_local_garden');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const defaultIds = new Set(DEFAULT_PLANTS.map(p => p.id));
-          return parsed.filter(p => !defaultIds.has(p.id));
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
+  const [gardenPlants, setGardenPlants] = useState<DashboardPlant[]>([]);
+  const [currentPlant, setCurrentPlant] = useState<DashboardPlant | null>(null);
+  const gardenPlantsRef = useRef<DashboardPlant[]>([]);
+  gardenPlantsRef.current = gardenPlants;
 
-  const [currentPlant, setCurrentPlant] = useState<DashboardPlant | null>(() => {
-    try {
-      const saved = localStorage.getItem('floravia_local_garden');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const defaultIds = new Set(DEFAULT_PLANTS.map(p => p.id));
-          const userOnly = parsed.filter(p => !defaultIds.has(p.id));
-          return userOnly[0] || null;
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
-
+  // Clean up legacy unscoped localStorage key so different Chrome profiles don't show stale data
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('floravia_local_garden');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const defaultIds = new Set(DEFAULT_PLANTS.map(p => p.id));
-          const userOnly = parsed.filter(p => !defaultIds.has(p.id));
-          if (userOnly.length !== parsed.length) {
-            localStorage.setItem('floravia_local_garden', JSON.stringify(userOnly));
-          }
-        }
-      }
+      localStorage.removeItem('floravia_local_garden');
     } catch {
       // ignore
     }
@@ -143,12 +126,13 @@ export function useAppController() {
   }, [gardenPlants, currentPlant]);
 
   useEffect(() => {
+    if (authLoading) return;
     try {
-      localStorage.setItem('floravia_local_garden', JSON.stringify(gardenPlants));
+      localStorage.setItem(getGardenStorageKey(user?.uid), JSON.stringify(gardenPlants));
     } catch (e) {
       console.error(e);
     }
-  }, [gardenPlants]);
+  }, [gardenPlants, user?.uid, authLoading]);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
     const saved = localStorage.getItem('floravia_sidebar_open');
@@ -262,6 +246,63 @@ export function useAppController() {
     }
   }, []);
 
+  const lastProcessedAnalysisRef = useRef<typeof analysis>(null);
+
+  const syncCloudGarden = useCallback(async () => {
+    if (!user?.uid) {
+      setGardenPlants([]);
+      setCurrentPlant(null);
+      return;
+    }
+
+    const cachedLocal = readScopedGarden(user.uid);
+    if (gardenPlantsRef.current.length === 0 && cachedLocal.length > 0) {
+      setGardenPlants(cachedLocal);
+      setCurrentPlant(prev => prev || cachedLocal[0]);
+    }
+
+    try {
+      const cloudPlants = await getUserPlants();
+      const localById = new Map<string, DashboardPlant>();
+      for (const p of [...cachedLocal, ...gardenPlantsRef.current]) {
+        localById.set(p.id, p);
+      }
+
+      const mapped = cloudPlants.map(p =>
+        savedPlantToDashboardPlant(
+          p,
+          { city: selectedCity, temp: weatherTemp, humidity: weatherHumidity },
+          p.id ? localById.get(p.id) : undefined
+        )
+      );
+
+      setGardenPlants(mapped);
+      setCurrentPlant(prev => {
+        if (prev && mapped.some(m => m.id === prev.id)) {
+          return mapped.find(m => m.id === prev.id) || mapped[0] || null;
+        }
+        return mapped[0] || null;
+      });
+    } catch (err) {
+      console.warn('Could not sync cloud garden for overview:', err);
+    }
+  }, [user?.uid, selectedCity, weatherTemp, weatherHumidity]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    void syncCloudGarden();
+  }, [authLoading, user?.uid, syncCloudGarden]);
+
+  useEffect(() => {
+    const handleGardenChanged = () => {
+      if (user?.uid) {
+        void syncCloudGarden();
+      }
+    };
+    window.addEventListener('floravia_garden_changed', handleGardenChanged);
+    return () => window.removeEventListener('floravia_garden_changed', handleGardenChanged);
+  }, [user?.uid, syncCloudGarden]);
+
   useEffect(() => {
     if (user && user.emailVerified) {
       prefetchGarden(user.uid);
@@ -269,9 +310,11 @@ export function useAppController() {
   }, [user]);
 
   useEffect(() => {
-    if (analysis) {
+    if (analysis && lastProcessedAnalysisRef.current !== analysis) {
+      lastProcessedAnalysisRef.current = analysis;
+      const tempId = `scanned-${Date.now()}`;
       const newDashboardPlant: DashboardPlant = {
-        id: `scanned-${Date.now()}`,
+        id: tempId,
         name: analysis.name,
         scientificName: analysis.scientificName,
         matchScore: Number(analysis.confidence.toFixed(1)) || 99.4,
@@ -355,8 +398,50 @@ export function useAppController() {
       setGardenPlants(prev => [newDashboardPlant, ...prev.filter(p => p.id !== newDashboardPlant.id)]);
       setCurrentPlant(newDashboardPlant);
       setActiveTab('home');
+
+      if (user?.uid) {
+        void (async () => {
+          let cloudImageUrl = lastImage || undefined;
+          if (cloudImageUrl && cloudImageUrl.startsWith('data:image/') && cloudImageUrl.length > 450_000) {
+            try {
+              const compressed = await compressImage(cloudImageUrl, {
+                maxDimension: 900,
+                targetMaxSizeBytes: 300 * 1024,
+                initialQuality: 0.78
+              });
+              cloudImageUrl = compressed.base64;
+            } catch {
+              // fallback to original if compression fails
+            }
+          }
+
+          const firestoreId = await savePlantToGarden({
+            name: analysis.name,
+            scientificName: analysis.scientificName,
+            healthScore: Math.round(analysis.healthScore || 92),
+            mood: analysis.mood || 'Vibrant',
+            assessmentStatus: 'assessed',
+            source: 'scan',
+            imageUrl: cloudImageUrl,
+            predictedNeeds: {
+              watering: analysis.predictedNeeds?.watering || 'Allow top layer to dry between waterings',
+              light: analysis.predictedNeeds?.light || 'Provide bright filtered light daily',
+              fertilizing: 'Every 4-6 weeks with balanced organic plant food'
+            }
+          });
+
+          setGardenPlants(prev =>
+            prev.map(p => (p.id === tempId ? { ...p, id: firestoreId } : p))
+          );
+          setCurrentPlant(prev =>
+            prev && prev.id === tempId ? { ...prev, id: firestoreId } : prev
+          );
+        })().catch((err) => {
+          console.warn('Could not auto-save scanned plant to cloud garden:', err);
+        });
+      }
     }
-  }, [analysis, lastImage, selectedCity, weatherTemp, weatherHumidity, setActiveTab]);
+  }, [analysis, lastImage, selectedCity, weatherTemp, weatherHumidity, setActiveTab, user?.uid]);
 
   const handleOpenGallery = useCallback((plant: DashboardPlant) => {
     setGalleryPlant(plant);

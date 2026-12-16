@@ -297,7 +297,47 @@ export interface UserProfileData {
   timezone?: string;
   preferredReminderTime?: string;
   fcmToken?: string | null;
+  scanQuota?: ScanQuotaData;
   updatedAt?: any;
+}
+
+export interface ScanQuotaData {
+  month: string;
+  count: number;
+}
+
+export async function getUserScanQuota(userId?: string): Promise<ScanQuotaData | null> {
+  const targetUid = userId || auth.currentUser?.uid;
+  if (!targetUid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', targetUid));
+    if (!snap.exists()) return null;
+    const quota = snap.data()?.scanQuota;
+    if (quota && typeof quota.month === 'string' && typeof quota.count === 'number' && quota.count >= 0) {
+      return { month: quota.month, count: quota.count };
+    }
+    return null;
+  } catch (error: any) {
+    console.warn("Could not retrieve scan quota from Firestore:", error?.message || error);
+    return null;
+  }
+}
+
+export async function saveUserScanQuota(month: string, count: number): Promise<void> {
+  if (!auth.currentUser) return;
+  try {
+    await setDoc(
+      doc(db, 'users', auth.currentUser.uid),
+      {
+        userId: auth.currentUser.uid,
+        scanQuota: { month, count },
+        updatedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+  } catch (error: any) {
+    console.warn("Could not save scan quota to Firestore:", error?.message || error);
+  }
 }
 
 export async function getUserProfile(userId?: string): Promise<UserProfileData | null> {
@@ -337,10 +377,17 @@ export async function saveUserProfile(data: Partial<UserProfileData>): Promise<v
 
     // Also synchronize Firebase Auth profile
     const authUpdates: { displayName?: string; photoURL?: string } = {};
-    if (data.displayName) authUpdates.displayName = data.displayName.trim();
-    if (data.photoURL) authUpdates.photoURL = data.photoURL.trim();
+    if (data.displayName !== undefined && data.displayName.trim()) {
+      authUpdates.displayName = data.displayName.trim();
+    }
+    if (data.photoURL !== undefined) {
+      authUpdates.photoURL = data.photoURL.trim();
+    }
     if (Object.keys(authUpdates).length > 0) {
       await updateProfile(auth.currentUser, authUpdates);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('floravia_profile_updated'));
     }
   } catch (error: any) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -393,29 +440,40 @@ export async function savePlantToGarden(plant: Partial<SavedPlant>) {
   if (!auth.currentUser) throw new Error("Must be logged in to save plants");
   const path = 'plants';
   const isUnassessed = plant.assessmentStatus === 'unassessed' || plant.healthScore === null;
-  const resolvedHealthScore =
+  const rawHealthScore =
     plant.healthScore !== undefined ? plant.healthScore : isUnassessed ? null : 100;
+  const resolvedHealthScore =
+    typeof rawHealthScore === 'number' ? Math.round(rawHealthScore) : rawHealthScore;
   const resolvedMood = plant.mood ?? (isUnassessed ? 'Unassessed' : 'Vibrant');
 
   try {
     const plantsRef = collection(db, path);
-    const docRef = await addDoc(plantsRef, {
+    // Keep payload within the 8-key limit enforced by deployed Firestore rules
+    const payload: Record<string, any> = {
       userId: auth.currentUser.uid,
       name: plant.name,
-      nickname: plant.nickname || null,
       scientificName: plant.scientificName,
-      healthScore: resolvedHealthScore,
+      createdAt: serverTimestamp(),
       mood: resolvedMood,
-      assessmentStatus: plant.assessmentStatus || (isUnassessed ? 'unassessed' : 'assessed'),
-      source: plant.source || 'scan',
-      imageUrl: plant.imageUrl || null,
-      predictedNeeds: plant.predictedNeeds || {
+    };
+    if (typeof resolvedHealthScore === 'number') {
+      payload.healthScore = resolvedHealthScore;
+    }
+    if (plant.imageUrl) {
+      payload.imageUrl = plant.imageUrl;
+    }
+    if (plant.nickname && plant.nickname.trim()) {
+      payload.nickname = plant.nickname.trim();
+    }
+    if (Object.keys(payload).length < 8) {
+      payload.predictedNeeds = plant.predictedNeeds || {
         watering: 'Check soil moisture before watering',
         light: 'Bright indirect light',
         fertilizing: 'Feed only during active growth'
-      },
-      createdAt: serverTimestamp()
-    });
+      };
+    }
+
+    const docRef = await addDoc(plantsRef, payload);
 
     // Save initial health history only when an actual numeric health assessment exists
     if (typeof resolvedHealthScore === 'number') {
@@ -424,6 +482,10 @@ export async function savePlantToGarden(plant: Partial<SavedPlant>) {
         mood: resolvedMood,
         createdAt: serverTimestamp()
       });
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('floravia_garden_changed'));
     }
 
     return docRef.id;
@@ -497,6 +559,9 @@ export async function deletePlantFromGarden(plantId: string) {
   const path = `plants/${plantId}`;
   try {
     await deleteDoc(doc(db, 'plants', plantId));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('floravia_garden_changed'));
+    }
     // Best-effort background cleanup of reminders linked to this plant
     void getPlantReminders(plantId)
       .then((rems) =>

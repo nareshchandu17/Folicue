@@ -38,6 +38,9 @@ interface MyGardenProps {
   onSelectPlant?: (plant: any) => void;
   onOpenAuthModal?: () => void;
   onNavigateToTab?: (tab: string) => void;
+  selectedCity?: string;
+  weatherTemp?: number;
+  weatherHumidity?: number;
 }
 
 export const MyGarden: React.FC<MyGardenProps> = ({
@@ -45,7 +48,10 @@ export const MyGarden: React.FC<MyGardenProps> = ({
   onWaterPlant,
   onSelectPlant,
   onOpenAuthModal,
-  onNavigateToTab
+  onNavigateToTab,
+  selectedCity,
+  weatherTemp,
+  weatherHumidity
 }) => {
   const { user, isEmailVerified } = useAuth();
   const {
@@ -606,7 +612,12 @@ export const MyGarden: React.FC<MyGardenProps> = ({
               )}
 
               <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-                <WeatherWidget plantName="your garden" />
+                <WeatherWidget
+                  plantName="your garden"
+                  selectedCity={selectedCity}
+                  weatherTemp={weatherTemp}
+                  weatherHumidity={weatherHumidity}
+                />
               </motion.div>
 
               {/* Status Filter Chips + Search & Sort Toolbar */}

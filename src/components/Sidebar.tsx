@@ -307,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {user ? user.displayName || user.email?.split('@')[0] : 'Guest Botanist'}
                   </p>
                   <p className="text-[11px] text-[#7A8F82] truncate mt-0.5">
-                    {user && !isEmailVerified ? 'Verification pending' : 'Profile & settings'}
+                    {user && !isEmailVerified ? 'Verification pending' : (user?.email || 'Profile & settings')}
                   </p>
                 </div>
               )}

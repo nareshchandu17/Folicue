@@ -1,19 +1,41 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CloudRain, Sun, Thermometer, Droplets, MapPin, AlertCircle, RefreshCw } from 'lucide-react';
-import { getCurrentWeather, WeatherData, getWateringAdvice } from '../services/weather';
+import { getCurrentWeather, WeatherData, getWateringAdvice, POPULAR_CITY_WEATHER } from '../services/weather';
 
 interface WeatherWidgetProps {
   plantName: string;
+  selectedCity?: string;
+  weatherTemp?: number;
+  weatherHumidity?: number;
 }
 
-export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ plantName }) => {
+export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
+  plantName,
+  selectedCity,
+  weatherTemp,
+  weatherHumidity
+}) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!selectedCity);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
+
+    if (selectedCity) {
+      const preset = POPULAR_CITY_WEATHER[selectedCity];
+      setWeather({
+        city: selectedCity,
+        temp: weatherTemp ?? preset?.temp ?? 29,
+        humidity: weatherHumidity ?? preset?.humidity ?? 73,
+        condition: preset?.condition ?? 'Ambient Microclimate',
+        icon: preset?.icon ?? '02d'
+      });
+      setError(null);
+      setLoading(false);
+      return;
+    }
 
     const fetchWeather = async () => {
       if (!navigator.geolocation) {
@@ -52,7 +74,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ plantName }) => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [selectedCity, weatherTemp, weatherHumidity]);
 
   if (loading) {
     return (
