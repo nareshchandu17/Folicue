@@ -189,12 +189,43 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
-  app.post('/api/gemini/chat', async (req, res) => {
+  app.post(
+    '/api/gemini/chat',
+    rateLimitMutation({ scope: 'gemini-chat', maxRequests: 12, windowMs: 60_000 }),
+    async (req, res) => {
     try {
       const { message, history = [], gardenContext = '', image, isVoiceActive = false } = req.body;
       if (!message && !image) {
         return res.status(400).json({ error: 'Message or image is required.' });
       }
+
+      // Server-side database check (when Firebase Admin is initialized and user is authenticated)
+      let serverDbContext = '';
+      const authHeader = req.headers.authorization;
+      if (firebaseAdmin?.adminApp && authHeader?.startsWith('Bearer ')) {
+        try {
+          const token = authHeader.slice(7);
+          const decoded = await firebaseAdmin.adminAuth.verifyIdToken(token);
+          const plantsSnap = await firebaseAdmin.adminDb
+            .collection('plants')
+            .where('userId', '==', decoded.uid)
+            .limit(20)
+            .get();
+          if (!plantsSnap.empty) {
+            const plantLines = plantsSnap.docs.map((d) => {
+              const p = d.data();
+              return `- ${p.nickname || p.name} (${p.scientificName || 'Unknown species'}): Health ${p.healthScore ?? 'Unassessed'}%, Mood: ${p.mood || 'Unknown'}`;
+            });
+            serverDbContext = `SERVER_DATABASE_GARDEN_STATUS (${plantsSnap.size} plants):\n${plantLines.join('\n')}`;
+          }
+        } catch {
+          // Fall back to client-provided Firestore context if Admin verification fails
+        }
+      }
+
+      const now = new Date();
+      const realWorldMeta = `REAL_WORLD_TIMESTAMP: ${now.toISOString()} (${now.toLocaleString('en-US', { month: 'long', year: 'numeric' })})`;
+      const enrichedContext = [serverDbContext, gardenContext, realWorldMeta].filter(Boolean).join('\n\n');
 
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
@@ -203,7 +234,7 @@ messaging.onBackgroundMessage((payload) => {
       const stream = await serverChatWithGardeningExpertStream(
         message,
         history,
-        gardenContext,
+        enrichedContext,
         image,
         isVoiceActive
       );
@@ -217,10 +248,25 @@ messaging.onBackgroundMessage((payload) => {
       res.end();
     } catch (err: any) {
       console.error('Gemini streaming chat error:', err);
+      const rawMsg = String(err?.message || '');
+      const isQuotaOrRate =
+        err?.status === 429 ||
+        rawMsg.includes('429') ||
+        rawMsg.includes('RESOURCE_EXHAUSTED') ||
+        rawMsg.toLowerCase().includes('quota');
+
+      const friendlyMessage = isQuotaOrRate
+        ? 'Sage is handling high demand right now. Please wait a few seconds and try again.'
+        : 'Sage could not complete your request right now. Please try again.';
+
       if (!res.headersSent) {
-        res.status(500).json({ error: err.message || 'Chat service encountered an error.' });
+        res.status(isQuotaOrRate ? 429 : 500).json({
+          error: friendlyMessage,
+          code: isQuotaOrRate ? 'RATE_LIMIT' : 'CHAT_ERROR',
+          retryAfterSec: isQuotaOrRate ? 15 : undefined,
+        });
       } else {
-        res.write(`data: ${JSON.stringify({ error: err.message || 'Stream interrupted.' })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: friendlyMessage })}\n\n`);
         res.end();
       }
     }

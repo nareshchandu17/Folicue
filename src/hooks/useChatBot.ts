@@ -27,12 +27,104 @@ export interface Message {
   text: string;
   image?: string;
   feedback?: 'like' | 'dislike' | null;
+  suggestions?: string[];
+}
+
+export interface ChatContextMeta {
+  plantCount: number;
+  weatherLabel: string;
+  steps: string[];
+}
+
+const DEFAULT_GREETING =
+  "Hi! I'm **Sage**, your plant care assistant. Ask me anything about your garden, watering, or plant health.";
+
+function parseSuggestionsFromText(raw: string): { cleanText: string; suggestions: string[] } {
+  const marker = '---SUGGESTIONS---';
+  const idx = raw.indexOf(marker);
+  if (idx === -1) {
+    // Hide partial marker while streaming
+    const partialIdx = raw.lastIndexOf('---');
+    const clean = partialIdx !== -1 && marker.startsWith(raw.slice(partialIdx))
+      ? raw.slice(0, partialIdx).trimEnd()
+      : raw;
+    return { cleanText: clean, suggestions: [] };
+  }
+
+  const cleanText = raw.slice(0, idx).trim();
+  const tail = raw.slice(idx + marker.length).trim();
+  let suggestions: string[] = [];
+  try {
+    const match = tail.match(/\[[\s\S]*\]/);
+    if (match) {
+      const parsed = JSON.parse(match[0]);
+      if (Array.isArray(parsed)) {
+        suggestions = parsed
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .slice(0, 3);
+      }
+    }
+  } catch {
+    // ignore incomplete JSON during streaming
+  }
+  return { cleanText, suggestions };
+}
+
+export interface ChatErrorInfo {
+  kind: 'rate_limit' | 'network' | 'auth' | 'generic';
+  title: string;
+  message: string;
+  retryAfterSec?: number;
+}
+
+export const CHAT_RATE_LIMIT = 12;
+export const CHAT_WINDOW_MS = 60_000;
+
+function formatFriendlyChatError(err: any): ChatErrorInfo {
+  const raw = String(err?.message || err || '');
+  const lower = raw.toLowerCase();
+
+  if (
+    raw.includes('429') ||
+    raw.includes('RESOURCE_EXHAUSTED') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    lower.includes('too many requests') ||
+    lower.includes('high demand')
+  ) {
+    const secMatch = raw.match(/wait\s+(\d+)\s*s/i);
+    const retrySec = secMatch ? Number(secMatch[1]) : 15;
+    return {
+      kind: 'rate_limit',
+      title: 'Sage is taking a short breather',
+      message: `You've reached the prompt rate limit or AI service quota. Please wait ${retrySec} seconds before sending your next message.`,
+      retryAfterSec: retrySec
+    };
+  }
+
+  if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('offline')) {
+    return {
+      kind: 'network',
+      title: 'Connection interrupted',
+      message: 'Could not reach the server. Check your internet connection and try again.'
+    };
+  }
+
+  // Never show raw JSON blobs to the user
+  const looksLikeJson = raw.trim().startsWith('{') || raw.includes('"error":');
+  return {
+    kind: 'generic',
+    title: 'Unable to get a response',
+    message: looksLikeJson
+      ? 'Sage could not complete this request right now. Please try again in a moment.'
+      : raw || 'Sage could not complete this request right now. Please try again.'
+  };
 }
 
 export function useChatBot() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([
-    { role: 'model', text: "Systems initialized. I am **Sage, your botanical intelligence core**. How shall we safeguard your sanctuary today?" }
+    { role: 'model', text: DEFAULT_GREETING }
   ]);
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
@@ -41,9 +133,37 @@ export function useChatBot() {
   const [isLoading, setIsLoading] = useState(false);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorInfo, setErrorInfo] = useState<ChatErrorInfo | null>(null);
   const [lastRequest, setLastRequest] = useState<{ text: string, image?: string | null, isVoice: boolean } | null>(null);
   const [contextStack, setContextStack] = useState<string>('');
   const [weatherContext, setWeatherContext] = useState<string>('');
+  const [contextMeta, setContextMeta] = useState<ChatContextMeta>({
+    plantCount: 0,
+    weatherLabel: 'Local climate',
+    steps: ['Checking your saved garden plants and local weather...']
+  });
+  const [latestSuggestions, setLatestSuggestions] = useState<string[]>([]);
+  const promptTimestampsRef = useRef<number[]>([]);
+  const [promptsRemaining, setPromptsRemaining] = useState<number>(CHAT_RATE_LIMIT);
+  const [rateLimitResetSec, setRateLimitResetSec] = useState<number>(0);
+
+  useEffect(() => {
+    if (rateLimitResetSec <= 0) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const cutoff = now - CHAT_WINDOW_MS;
+      promptTimestampsRef.current = promptTimestampsRef.current.filter((t) => t > cutoff);
+      const remaining = Math.max(0, CHAT_RATE_LIMIT - promptTimestampsRef.current.length);
+      setPromptsRemaining(remaining);
+      if (remaining > 0) {
+        setRateLimitResetSec(0);
+      } else {
+        const oldest = promptTimestampsRef.current[0] || now;
+        setRateLimitResetSec(Math.max(0, Math.ceil((oldest + CHAT_WINDOW_MS - now) / 1000)));
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [rateLimitResetSec]);
 
   // Fetch Threads
   const fetchThreads = useCallback(async () => {
@@ -68,10 +188,16 @@ export function useChatBot() {
       try {
         const history = await getChatHistory(currentThreadId || undefined, 50);
         if (history.length > 0) {
-          setMessages(history);
+          setMessages(history.map((m) => {
+            if (m.role === 'model') {
+              const { cleanText, suggestions } = parseSuggestionsFromText(m.text);
+              return { ...m, text: cleanText, suggestions };
+            }
+            return m;
+          }));
         } else if (!currentThreadId) {
           setMessages([
-            { role: 'model', text: "Systems initialized. I am **Sage, your botanical intelligence core**. How shall we safeguard your sanctuary today?" }
+            { role: 'model', text: DEFAULT_GREETING }
           ]);
         }
       } catch (err) {
@@ -191,6 +317,19 @@ ${recentFeedback || "No historical experience recorded yet."}`;
 - GROWTH_VELOCITY: ${season === 'Winter' ? 'STAGNANT/DORMANT' : 'ACCELERATED'}`;
 
         setContextStack(stack);
+        setContextMeta((prev) => ({
+          ...prev,
+          plantCount: plants.length,
+          steps: [
+            plants.length > 0
+              ? `Checked ${plants.length} ${plants.length === 1 ? 'plant' : 'plants'} in your garden database`
+              : 'Checked your garden database (no saved plants yet)',
+            prefs ? `Applied your preferences (${prefs.expertise || 'intermediate'} level)` : 'Using default care preferences',
+            prev.weatherLabel !== 'Local climate'
+              ? `Loaded real-world weather: ${prev.weatherLabel}`
+              : `Loaded seasonal context (${season} ${month})`
+          ]
+        }));
       } catch (err) {
         console.error("Context Stack Failure:", err);
       } finally {
@@ -215,6 +354,17 @@ ${recentFeedback || "No historical experience recorded yet."}`;
             getWeatherForecast(latitude, longitude)
           ]);
 
+          const label = `${weather.city} · ${Math.round(weather.temp)}°C · ${weather.humidity}% RH`;
+          setContextMeta((prev) => ({
+            ...prev,
+            weatherLabel: label,
+            steps: [
+              prev.plantCount > 0
+                ? `Checked ${prev.plantCount} ${prev.plantCount === 1 ? 'plant' : 'plants'} in your garden database`
+                : 'Checked your garden database',
+              `Loaded real-world weather: ${label}`
+            ]
+          }));
           setWeatherContext(`LOCAL ATMOSPHERE (CURRENT):
 - Location: ${weather.city}
 - Temp: ${weather.temp}°C
@@ -236,6 +386,34 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
     const messageText = overrideText || input.trim();
     if ((!messageText && !selectedImage) || isLoading) return;
 
+    // Client-side sliding-window prompt rate limit check
+    const now = Date.now();
+    const cutoff = now - CHAT_WINDOW_MS;
+    promptTimestampsRef.current = promptTimestampsRef.current.filter((t) => t > cutoff);
+    if (promptTimestampsRef.current.length >= CHAT_RATE_LIMIT) {
+      const oldest = promptTimestampsRef.current[0] || now;
+      const waitSec = Math.max(1, Math.ceil((oldest + CHAT_WINDOW_MS - now) / 1000));
+      setPromptsRemaining(0);
+      setRateLimitResetSec(waitSec);
+      const limitErr: ChatErrorInfo = {
+        kind: 'rate_limit',
+        title: "You're sending prompts too quickly",
+        message: `To keep Sage responsive, you can send up to ${CHAT_RATE_LIMIT} prompts per minute. Please wait ${waitSec} seconds.`,
+        retryAfterSec: waitSec
+      };
+      setError(limitErr.message);
+      setErrorInfo(limitErr);
+      return;
+    }
+
+    promptTimestampsRef.current.push(now);
+    const remainingAfter = Math.max(0, CHAT_RATE_LIMIT - promptTimestampsRef.current.length);
+    setPromptsRemaining(remainingAfter);
+    if (remainingAfter === 0) {
+      const oldest = promptTimestampsRef.current[0] || now;
+      setRateLimitResetSec(Math.max(1, Math.ceil((oldest + CHAT_WINDOW_MS - now) / 1000)));
+    }
+
     const userMessage = messageText;
     const userImage = selectedImage;
     
@@ -244,6 +422,7 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
     setInput('');
     setSelectedImage(null);
     setError(null);
+    setErrorInfo(null);
     setLastRequest({ text: userMessage, image: userImage, isVoice });
     setMessages(prev => [...prev, { role: 'user', text: userMessage, image: userImage || undefined }]);
     setIsLoading(true);
@@ -304,17 +483,29 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
       setMessages(prev => [...prev, { role: 'model', text: '' }]);
       
       let botText = '';
+      let parsedSuggestions: string[] = [];
       for await (const chunk of streamingResponse) {
         const chunkText = chunk.text;
         botText += chunkText;
+        const { cleanText, suggestions } = parseSuggestionsFromText(botText);
+        if (suggestions.length > 0) {
+          parsedSuggestions = suggestions;
+        }
         setMessages(prev => {
           const newMessages = [...prev];
-          newMessages[newMessages.length - 1] = { ...newMessages[newMessages.length - 1], text: botText };
+          newMessages[newMessages.length - 1] = {
+            ...newMessages[newMessages.length - 1],
+            text: cleanText,
+            suggestions: parsedSuggestions
+          };
           return newMessages;
         });
       }
 
-      const botMsgId = await saveChatMessage(botText, 'model', undefined, threadId);
+      const { cleanText: finalCleanText, suggestions: finalSuggestions } = parseSuggestionsFromText(botText);
+      setLatestSuggestions(finalSuggestions);
+
+      const botMsgId = await saveChatMessage(finalCleanText, 'model', undefined, threadId);
       if (botMsgId) {
         setMessages(prev => {
           const newMessages = [...prev];
@@ -328,8 +519,18 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
       const parsed = parseFirestoreError(error);
       if (parsed.isPermissionError || parsed.isUnverifiedEmail) {
         setError(parsed.userMessage);
+        setErrorInfo({
+          kind: 'auth',
+          title: 'Account verification needed',
+          message: parsed.userMessage
+        });
       } else {
-        setError(error?.message || "I'm having trouble connecting to Sage. My systems may be undergoing maintenance or experiencing a network fluctuation.");
+        const friendly = formatFriendlyChatError(error);
+        setError(friendly.message);
+        setErrorInfo(friendly);
+        if (friendly.kind === 'rate_limit' && friendly.retryAfterSec) {
+          setRateLimitResetSec((prev) => Math.max(prev, friendly.retryAfterSec!));
+        }
       }
     } finally {
       setIsLoading(false);
@@ -339,7 +540,9 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
   const createNewChat = useCallback(() => {
     setCurrentThreadId(null);
     setError(null);
-    setMessages([{ role: 'model', text: "New botanical continuum initiated. Sage is **ready to analyze your sanctuary**. How shall we proceed?" }]);
+    setErrorInfo(null);
+    setLatestSuggestions([]);
+    setMessages([{ role: 'model', text: DEFAULT_GREETING }]);
   }, []);
 
   const handleRetry = useCallback(() => {
@@ -400,6 +603,12 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
     threads,
     currentThreadId,
     error,
+    errorInfo,
+    promptsRemaining,
+    promptLimit: CHAT_RATE_LIMIT,
+    rateLimitResetSec,
+    contextMeta,
+    latestSuggestions,
     handleSend,
     handleRetry,
     createNewChat,

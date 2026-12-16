@@ -1,52 +1,134 @@
-import React, { useRef, useEffect, useState } from 'react';
-import { 
-  Send, 
-  User, 
-  Bot, 
-  Loader2, 
-  MessageSquare, 
-  Camera, 
-  X, 
-  Cpu, 
-  Cloud, 
-  Sprout, 
-  Mic, 
-  MicOff, 
-  Volume2, 
-  VolumeX,
+import React, { useRef, useEffect, useState, useMemo } from 'react';
+import {
+  ChevronDown,
   Plus,
-  PanelLeftClose,
-  PanelLeftOpen,
-  History,
-  Image as ImageIcon,
-  Trash2,
-  AlertCircle,
+  PanelRight,
+  X,
+  Paperclip,
+  Mic,
+  Square,
+  Send,
   Copy,
+  Volume2,
+  VolumeX,
   ThumbsUp,
   ThumbsDown,
   Check,
-  Radio,
-  FileText,
-  Sparkles,
-  Square
+  Trash2,
+  AlertCircle,
+  Loader2,
+  Sprout,
+  Droplets,
+  Sun,
+  Calendar,
+  ArrowRight,
+  Clock,
+  RotateCcw,
+  WifiOff,
+  ShieldAlert
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Markdown from 'react-markdown';
-import { useChatBot } from '../hooks/useChatBot';
+import { useChatBot, type Message } from '../hooks/useChatBot';
+import { useGarden } from '../hooks/useGarden';
 import { useVoice } from '../hooks/useVoice';
 import { useAuth } from '../hooks/useAuth';
-import { AuthModal } from './AuthModal';
+import { useNotifications } from '../hooks/useNotifications';
 import { compressImage } from '../utils/imageCompressor';
+import { AuthModal } from './AuthModal';
+
+const EASE_DAMPED: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const FALLBACK_PLANT_IMAGE =
+  'https://images.unsplash.com/photo-1463936575829-25148e1db1b8?auto=format&fit=crop&w=800&q=80';
 
 export interface ChatBotProps {
   initialPrompt?: string | null;
   onClearInitialPrompt?: () => void;
 }
 
-export const ChatBot: React.FC<ChatBotProps> = ({ initialPrompt, onClearInitialPrompt }) => {
+function VoiceWaveform({ durationSeconds }: { durationSeconds: number }) {
+  const mins = Math.floor(durationSeconds / 60);
+  const secs = String(durationSeconds % 60).padStart(2, '0');
+  return (
+    <div className="flex items-center gap-3 h-[24px]">
+      <div className="flex items-center gap-1 h-4">
+        {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
+          <motion.span
+            key={idx}
+            animate={{ scaleY: [0.4, 1.3, 0.4] }}
+            transition={{
+              duration: 0.72,
+              repeat: Infinity,
+              delay: idx * 0.08,
+              ease: 'easeInOut'
+            }}
+            className="w-[2.5px] h-3.5 rounded-full bg-[var(--primary)] origin-center"
+          />
+        ))}
+      </div>
+      <span className="text-xs font-medium text-[var(--primary)] tabular-nums">
+        Listening · {mins}:{secs}
+      </span>
+    </div>
+  );
+}
+
+function ContextTrace({ title, steps }: { title: string; steps: string[] }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] hover:bg-[var(--primary-soft)]/50 transition-colors text-xs text-[var(--text-secondary)] cursor-pointer"
+      >
+        <Check className="w-3.5 h-3.5 text-[var(--primary)]" />
+        <span>{title}</span>
+        <motion.span
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ duration: 0.2, ease: EASE_DAMPED }}
+          className="flex items-center"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+        </motion.span>
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: EASE_DAMPED }}
+            className="overflow-hidden"
+          >
+            <div className="mt-2 pl-3 ml-2 border-l border-[var(--border)] flex flex-col gap-1">
+              {steps.map((step, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-2 text-xs text-[var(--text-secondary)] py-0.5"
+                >
+                  <Check className="w-3.5 h-3.5 text-[var(--primary)] mt-0.5 shrink-0" />
+                  <span>{step}</span>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export const ChatBot: React.FC<ChatBotProps> = ({
+  initialPrompt,
+  onClearInitialPrompt
+}) => {
   const { user } = useAuth();
+  const { setToast } = useNotifications();
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | 'verify-email'>('verify-email');
+
   const {
     messages,
     input,
@@ -58,6 +140,12 @@ export const ChatBot: React.FC<ChatBotProps> = ({ initialPrompt, onClearInitialP
     threads,
     currentThreadId,
     error,
+    errorInfo,
+    promptsRemaining,
+    promptLimit,
+    rateLimitResetSec,
+    contextMeta,
+    latestSuggestions,
     handleSend,
     handleRetry,
     createNewChat,
@@ -66,13 +154,45 @@ export const ChatBot: React.FC<ChatBotProps> = ({ initialPrompt, onClearInitialP
     deleteMessage,
     setMessageFeedback
   } = useChatBot();
-  
-  const [threadToDelete, setThreadToDelete] = useState<string | null>(null);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  const {
+    plants,
+    reminders,
+    careLogs,
+    handleAddReminder
+  } = useGarden();
+
+  const {
+    isRecording,
+    isTranscribing,
+    isSpeaking,
+    recordingDuration,
+    voiceError,
+    setVoiceError,
+    startRecording,
+    stopRecording,
+    speak,
+    stopSpeaking
+  } = useVoice();
+
+  const [isSpecimenOpen, setIsSpecimenOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [isSessionMenuOpen, setIsSessionMenuOpen] = useState(false);
+  const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
+  const [isAddingReminder, setIsAddingReminder] = useState(false);
+  const [reminderAddedFor, setReminderAddedFor] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
-  
+  const [speakingMsgKey, setSpeakingMsgKey] = useState<string | null>(null);
+
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (initialPrompt && initialPrompt.trim()) {
       setInput(initialPrompt);
@@ -80,701 +200,959 @@ export const ChatBot: React.FC<ChatBotProps> = ({ initialPrompt, onClearInitialP
     }
   }, [initialPrompt, setInput, onClearInitialPrompt]);
 
-  const {
-    isRecording,
-    isTranscribing,
-    isSpeaking,
-    recordingDuration,
-    audioLevel,
-    interimTranscript,
-    voiceError,
-    setVoiceError,
-    startRecording,
-    stopRecording,
-    cancelRecording,
-    speak,
-    stopSpeaking
-  } = useVoice();
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
-    if (voiceEnabled && messages.length === 1 && messages[0].role === 'model') {
-      speak("System online. Voice Gardener protocols initialized. I am Sage. How can I assist with your botanical sanctuary today?");
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsSessionMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Auto-select matching plant from chat or first plant in garden
+  const activePlant = useMemo(() => {
+    if (plants.length === 0) return null;
+    if (selectedPlantId) {
+      const found = plants.find((p) => p.id === selectedPlantId);
+      if (found) return found;
     }
-  }, [voiceEnabled]);
+    const lastUserText = [...messages]
+      .reverse()
+      .find((m) => m.role === 'user')?.text?.toLowerCase() || '';
+    if (lastUserText) {
+      const mentioned = plants.find(
+        (p) =>
+          (p.name && lastUserText.includes(p.name.toLowerCase())) ||
+          (p.nickname && lastUserText.includes(p.nickname.toLowerCase()))
+      );
+      if (mentioned) return mentioned;
+    }
+    return plants[0];
+  }, [plants, selectedPlantId, messages]);
 
-  const lastSpokenRef = useRef<string | null>(null);
-
-  // Auto-speak model responses if voice mode is enabled
+  // Auto-scroll on new messages
   useEffect(() => {
-    const lastMessage = messages[messages.length - 1];
-    if (voiceEnabled && lastMessage?.role === 'model' && !isLoading && lastMessage.text && lastMessage.text !== lastSpokenRef.current) {
-      lastSpokenRef.current = lastMessage.text;
-      const timeout = setTimeout(() => {
-        speak(lastMessage.text);
-      }, 500);
-      return () => clearTimeout(timeout);
-    }
-  }, [messages, voiceEnabled, isLoading, speak]);
+    requestAnimationFrame(() => {
+      if (chatScrollRef.current) {
+        chatScrollRef.current.scrollTo({
+          top: chatScrollRef.current.scrollHeight,
+          behavior: 'smooth'
+        });
+      }
+    });
+  }, [messages.length, isLoading, currentThreadId]);
 
-  const formatDuration = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  const currentThread = threads.find((t) => t.id === currentThreadId) || null;
+  const hasUserMessages = messages.some((m) => m.role === 'user');
+
+  const activeSuggestions = useMemo(() => {
+    const lastModel = [...messages].reverse().find((m) => m.role === 'model');
+    if (lastModel?.suggestions && lastModel.suggestions.length > 0) {
+      return lastModel.suggestions;
+    }
+    if (latestSuggestions.length > 0) return latestSuggestions;
+    return [];
+  }, [messages, latestSuggestions]);
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      const compressed = await compressImage(file, {
+        maxDimension: 1200,
+        targetMaxSizeBytes: 500 * 1024
+      });
+      setSelectedImage(compressed.base64);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setSelectedImage(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
-  const handleMicClick = async () => {
+  const handleToggleVoice = async () => {
     if (isRecording) {
-      handleStopAndSend();
+      const transcript = await stopRecording();
+      if (transcript && transcript.trim()) {
+        setInput((prev) => (prev ? `${prev} ${transcript.trim()}` : transcript.trim()));
+      }
     } else {
       setVoiceError(null);
-      if (!voiceEnabled) setVoiceEnabled(true);
       await startRecording();
     }
   };
 
-  const handleStopAndSend = async () => {
-    const text = await stopRecording();
-    if (text && text.trim()) {
-      handleSend(text.trim(), true);
-    } else if (input.trim()) {
-      handleSend(input.trim(), true);
+  const handleCopyMessage = (msg: Message, key: string) => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(msg.text);
+      setCopiedId(key);
+      setTimeout(() => setCopiedId(null), 2000);
+      setToast({ title: 'Copied', body: 'Response copied to clipboard.', type: 'success' });
     }
   };
 
-  const handleStopAndInsert = async () => {
-    const text = await stopRecording();
-    if (text && text.trim()) {
-      setInput((prev) => (prev ? `${prev} ${text.trim()}` : text.trim()));
+  const handleSpeakMessage = (msg: Message, key: string) => {
+    if (isSpeaking && speakingMsgKey === key) {
+      stopSpeaking();
+      setSpeakingMsgKey(null);
+    } else {
+      setSpeakingMsgKey(key);
+      speak(msg.text);
     }
   };
 
-  const handleCancelRecording = () => {
-    cancelRecording();
-  };
-
-  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) return;
-      try {
-        const compressed = await compressImage(file, {
-          maxDimension: 1200,
-          targetMaxSizeBytes: 600 * 1024,
-          initialQuality: 0.8
-        });
-        setSelectedImage(compressed.base64);
-      } catch (err) {
-        console.warn('Chat image compression fallback:', err);
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setSelectedImage(reader.result as string);
-        };
-        reader.readAsDataURL(file);
-      }
+  const handleScheduleWatering = async () => {
+    if (!activePlant?.id) return;
+    setIsAddingReminder(true);
+    try {
+      await handleAddReminder(activePlant.id, 'water', '2', '09:00');
+      setReminderAddedFor(activePlant.id);
+      setToast({
+        title: 'Reminder Scheduled',
+        body: `Watering reminder set for ${activePlant.nickname || activePlant.name}.`,
+        type: 'success'
+      });
+    } catch (err: any) {
+      setToast({
+        title: 'Could Not Schedule',
+        body: err?.message || 'Unable to save reminder right now.',
+        type: 'error'
+      });
+    } finally {
+      setIsAddingReminder(false);
     }
   };
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const renderSpecimenPanel = () => {
+    const plantReminders = activePlant?.id ? reminders[activePlant.id] || [] : [];
+    const plantLogs = activePlant?.id ? careLogs[activePlant.id] || [] : [];
+    const isAdded = Boolean(activePlant?.id && reminderAddedFor === activePlant.id);
+
+    return (
+      <div className="w-[340px] max-w-[92vw] lg:w-[350px] h-full flex flex-col bg-[var(--surface-muted)]">
+        {/* Panel Header */}
+        <div className="h-[56px] shrink-0 px-5 flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex items-center gap-2">
+            <Sprout className="w-4 h-4 text-[var(--primary)]" />
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
+              Garden Context
+            </span>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--primary-soft)] text-[var(--primary)]">
+              {plants.length} {plants.length === 1 ? 'plant' : 'plants'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsSpecimenOpen(false)}
+            title="Close panel"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Panel Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-4">
+          {!activePlant ? (
+            <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-5 text-center space-y-2.5 my-auto">
+              <div className="w-11 h-11 rounded-xl bg-[var(--primary-soft)] text-[var(--primary)] flex items-center justify-center mx-auto">
+                <Sprout className="w-5 h-5" />
+              </div>
+              <h3 className="font-display text-lg text-[var(--text-primary)]">
+                No Saved Plants Yet
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                Scan a plant or add one from the Plant Care Guide so Sage can track its health and tailor answers to your garden.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Plant Selector if user has multiple plants */}
+              {plants.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                  {plants.map((p) => {
+                    const selected = p.id === activePlant.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPlantId(p.id || null)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
+                          selected
+                            ? 'bg-[var(--primary)] text-[var(--surface)] border-[var(--primary)]'
+                            : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {p.nickname || p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Active Specimen Card */}
+              <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+                <div className="aspect-[16/10] w-full bg-[var(--surface-muted)] relative overflow-hidden">
+                  <img
+                    src={activePlant.imageUrl || FALLBACK_PLANT_IMAGE}
+                    alt={activePlant.name}
+                    className="w-full h-full object-cover"
+                  />
+                  {typeof activePlant.healthScore === 'number' && (
+                    <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-[var(--surface)]/90 backdrop-blur-sm border border-[var(--border)] text-xs font-semibold text-[var(--primary)] tabular-nums">
+                      {activePlant.healthScore}% Health
+                    </span>
+                  )}
+                </div>
+                <div className="p-4">
+                  <h3 className="font-display text-xl text-[var(--text-primary)] leading-tight">
+                    {activePlant.nickname || activePlant.name}
+                  </h3>
+                  <p className="text-xs italic text-[var(--text-secondary)] mt-0.5">
+                    {activePlant.scientificName}
+                  </p>
+                  <div className="flex items-center gap-1.5 mt-2.5 text-xs text-[var(--text-secondary)]">
+                    <span className="w-2 h-2 rounded-full bg-[var(--primary)]" />
+                    <span>Status: {activePlant.mood || 'Healthy'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Care Needs */}
+              <div className="grid grid-cols-1 gap-2">
+                <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex items-start gap-2.5">
+                  <Droplets className="w-4 h-4 text-[var(--primary)] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+                      Watering
+                    </div>
+                    <div className="text-xs text-[var(--text-primary)] mt-0.5 leading-snug">
+                      {activePlant.predictedNeeds?.watering || 'Water when top layer feels dry'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex items-start gap-2.5">
+                  <Sun className="w-4 h-4 text-[var(--primary)] mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+                      Light
+                    </div>
+                    <div className="text-xs text-[var(--text-primary)] mt-0.5 leading-snug">
+                      {activePlant.predictedNeeds?.light || 'Bright indirect light'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-[var(--primary)]" />
+                    <span className="text-xs font-medium text-[var(--text-primary)]">
+                      Active Reminders
+                    </span>
+                  </div>
+                  <span className="text-xs font-semibold text-[var(--primary)] tabular-nums">
+                    {plantReminders.length}
+                  </span>
+                </div>
+
+                {plantLogs.length > 0 && (
+                  <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-3 flex items-center justify-between">
+                    <span className="text-xs text-[var(--text-secondary)]">Last Care Action</span>
+                    <span className="text-xs font-medium text-[var(--text-primary)] capitalize">
+                      {plantLogs[0].type}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Panel Footer */}
+        {activePlant?.id && (
+          <div className="shrink-0 p-4 border-t border-[var(--border)] bg-[var(--surface)]">
+            <button
+              type="button"
+              disabled={isAddingReminder}
+              onClick={handleScheduleWatering}
+              className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                isAdded
+                  ? 'bg-[var(--primary-soft)] text-[var(--primary)] border border-[var(--border)]'
+                  : 'bg-[var(--primary)] hover:opacity-95 text-[var(--surface)]'
+              }`}
+            >
+              {isAddingReminder ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isAdded ? (
+                <Check className="w-4 h-4" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              <span>
+                {isAddingReminder
+                  ? 'Scheduling...'
+                  : isAdded
+                    ? 'Watering Reminder Added'
+                    : 'Add Watering Reminder (2 days)'}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
   };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
-
-  const getThreadIcon = (title: string, snippet?: string) => {
-    const combined = (title + ' ' + (snippet || '')).toLowerCase();
-    if (combined.includes('propagat') || combined.includes('grow') || combined.includes('seed')) return <Sprout className="w-4 h-4" />;
-    if (combined.includes('disease') || combined.includes('dying') || combined.includes('sick') || combined.includes('pest')) return <AlertCircle className="w-4 h-4 text-rose-700" />;
-    if (combined.includes('water') || combined.includes('humid') || combined.includes('rain')) return <Cloud className="w-4 h-4 text-sky-700" />;
-    if (combined.includes('diagnos') || combined.includes('scan') || combined.includes('analyze')) return <Cpu className="w-4 h-4 text-indigo-700" />;
-    return <MessageSquare className="w-4 h-4" />;
-  };
-
-  const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  if (!user) return null;
 
   return (
-    <div className="flex h-[calc(100vh-80px)] bg-[var(--background)] overflow-hidden border border-[var(--border)] rounded-3xl">
-      {/* Sidebar - Historical Continuums */}
-      <AnimatePresence mode="wait">
-        {isSidebarOpen && (
-          <motion.div
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 300, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            className="h-full bg-[var(--surface)] border-r border-[var(--border)] flex flex-col overflow-hidden"
-          >
-            {/* New Chat Button */}
-            <div className="p-4">
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={createNewChat}
-                className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl bg-[var(--primary-soft)] hover:bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)] text-sm font-bold transition-all shadow-sm cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                New Garden Session
-              </motion.button>
-            </div>
-
-            {/* Thread List */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-1">
-              <div className="px-3 py-2 flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#5A6D57]">Historical Continuums</span>
-                {isHistoryLoading && <Loader2 className="w-3 h-3 text-[var(--primary)] animate-spin" />}
-              </div>
-              {threads.map((thread) => (
-                <div key={thread.id} className="group relative">
-                  <button
-                    onClick={() => switchThread(thread.id!)}
-                    className={`w-full flex items-start gap-3 px-3 py-3 rounded-xl text-left transition-all cursor-pointer ${
-                      currentThreadId === thread.id 
-                        ? 'bg-[var(--primary-soft)] border border-[var(--primary)]/25 shadow-inner' 
-                        : 'hover:bg-[var(--surface-muted)] border border-transparent'
-                    }`}
-                  >
-                    <div className={`mt-0.5 flex-shrink-0 ${currentThreadId === thread.id ? 'text-[var(--primary)]' : 'text-[#5A6D57]'}`}>
-                      {getThreadIcon(thread.title, thread.snippet)}
-                    </div>
-                    <div className="flex-1 min-w-0 pr-6">
-                      <p className={`text-xs font-bold truncate mb-0.5 ${currentThreadId === thread.id ? 'text-[var(--primary)]' : 'text-[#425449] font-medium'}`}>
-                        {thread.title}
-                      </p>
-                      {thread.snippet && (
-                        <p className="text-[10px] text-[#5A6D57] truncate opacity-70 font-medium">
-                          {thread.snippet}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                  
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setThreadToDelete(thread.id!);
-                      setShowDeleteModal(true);
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-[#5A6D57] hover:text-rose-700 opacity-0 group-hover:opacity-100 transition-all cursor-pointer bg-[var(--surface-muted)]/80 rounded-lg backdrop-blur-sm"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Sidebar Footer */}
-            <div className="p-4 border-t border-[var(--border)] bg-[var(--surface-muted)]">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-[var(--primary-soft)] flex items-center justify-center border border-[var(--border)]">
-                  <User className="w-4 h-4 text-[var(--primary)]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-bold text-[var(--text-primary)] truncate">{user.displayName || user.email}</p>
-                  <p className="text-[10px] text-[#5A6D57] truncate">Master Gardener</p>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col relative bg-[var(--background)]">
-        {/* Chat Header */}
-        <header className="h-14 px-4 border-b border-[var(--border)] flex items-center justify-between bg-[var(--surface-muted)]/95 backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <button 
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 hover:bg-[var(--primary-soft)]/50 rounded-lg text-muted transition-colors cursor-pointer"
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto] h-[calc(100dvh-104px)] min-h-[540px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] font-ui shadow-[var(--shadow)]">
+      {/* ZONE 1: EDITORIAL CHAT WORKSPACE */}
+      <main className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-[var(--surface)] relative">
+        {/* 56px Top Bar */}
+        <header className="h-[56px] shrink-0 px-4 sm:px-6 flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] z-20">
+          {/* Left: Session Switcher */}
+          <div ref={dropdownRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsSessionMenuOpen((prev) => !prev)}
+              className="flex items-center gap-2.5 py-1.5 px-2.5 -ml-2.5 rounded-xl hover:bg-[var(--surface-muted)] transition-colors text-left cursor-pointer"
             >
-              {isSidebarOpen ? <PanelLeftClose className="w-5 h-5" /> : <PanelLeftOpen className="w-5 h-5" />}
+              <span className="w-7 h-7 rounded-lg bg-[var(--primary-soft)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                <Sprout className="w-4 h-4" />
+              </span>
+              <span className="text-sm font-semibold text-[var(--text-primary)] truncate max-w-[180px] sm:max-w-[280px]">
+                {currentThread ? currentThread.title : 'New Garden Chat'}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-[var(--text-secondary)] transition-transform ${
+                  isSessionMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
-            <div className="flex items-center gap-2">
-              <Bot className="w-5 h-5 text-[var(--primary)] shadow-glow-green" />
-              <h2 className="text-sm font-bold text-primary tracking-tight">Sage Intelligence Core</h2>
-              <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
-            </div>
-          </div>
 
-          <div className="flex items-center gap-3">
-            {/* Recording Active Status in Header */}
             <AnimatePresence>
-              {isRecording && (
+              {isSessionMenuOpen && (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="flex items-center gap-2 px-3 py-1 bg-rose-50 border border-rose-200 rounded-full"
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: EASE_DAMPED }}
+                  className="absolute left-0 top-[46px] w-[300px] bg-[var(--surface)] border border-[var(--border)] rounded-xl p-1.5 z-50 shadow-xl"
                 >
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                  <span className="text-[10px] font-black uppercase tracking-wider text-rose-700">
-                    Recording {formatDuration(recordingDuration)}
-                  </span>
+                  <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Conversations
+                  </div>
+                  <div className="max-h-60 overflow-y-auto flex flex-col gap-0.5">
+                    {threads.length === 0 ? (
+                      <div className="px-2.5 py-3 text-xs text-[var(--text-secondary)]">
+                        No saved conversations yet.
+                      </div>
+                    ) : (
+                      threads.map((t) => {
+                        const isActive = t.id === currentThreadId;
+                        return (
+                          <div
+                            key={t.id}
+                            className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 transition-colors ${
+                              isActive
+                                ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                                : 'hover:bg-[var(--surface-muted)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (t.id) switchThread(t.id);
+                                setIsSessionMenuOpen(false);
+                              }}
+                              className="flex-1 text-left min-w-0 cursor-pointer"
+                            >
+                              <div className="text-xs font-medium truncate">{t.title}</div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (t.id) void deleteThread(t.id);
+                              }}
+                              aria-label="Delete conversation"
+                              className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-secondary)] hover:text-rose-600 transition-opacity cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className="my-1.5 border-t border-[var(--border)]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      createNewChat();
+                      setIsSessionMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-[var(--primary)] hover:bg-[var(--primary-soft)]/70 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>New Garden Chat</span>
+                  </button>
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
 
-            {/* Speaking / Audio Playing Status */}
-            {isSpeaking && (
-              <motion.button
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                onClick={stopSpeaking}
-                className="flex items-center gap-2 px-3 py-1 bg-[var(--success-bg)] border border-[var(--primary)]/25 rounded-full text-[var(--primary)] text-xs font-semibold hover:bg-green-500/25 transition-colors cursor-pointer"
-                title="Stop Sage Audio"
+          {/* Right: Real-World Weather Pill + Garden Context Toggle */}
+          <div className="flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-xs text-[var(--text-secondary)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+              <span>{contextMeta.weatherLabel}</span>
+            </div>
+
+            {!isSpecimenOpen && (
+              <button
+                type="button"
+                onClick={() => setIsSpecimenOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/60 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
               >
-                <Square className="w-3 h-3 fill-green-400" />
-                <span className="text-[10px] font-bold">Stop Voice</span>
-              </motion.button>
+                <PanelRight className="w-3.5 h-3.5 text-[var(--primary)]" />
+                <span className="hidden sm:inline">Garden Context</span>
+              </button>
             )}
-
-            {/* Voice Mode Toggle */}
-            <button
-              onClick={() => setVoiceEnabled(!voiceEnabled)}
-              className={`p-2 rounded-lg transition-all cursor-pointer ${
-                voiceEnabled 
-                  ? 'text-[var(--primary)] bg-green-400/15 border border-green-400/30 shadow-[0_0_12px_rgba(34,197,94,0.2)]' 
-                  : 'text-muted hover:text-[var(--primary)] hover:bg-[var(--surface-muted)]'
-              }`}
-              title={voiceEnabled ? 'Voice Output Active (Sage speaks responses)' : 'Enable Sage Voice Output'}
-            >
-              {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-            </button>
           </div>
         </header>
 
-        {/* Messages Container */}
-        <div className="flex-1 overflow-y-auto px-4 md:px-8 py-8 space-y-8 custom-scrollbar">
-          <div className="max-w-3xl mx-auto space-y-10">
-            {messages.map((msg, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`flex gap-4 md:gap-6 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
-              >
-                <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl md:rounded-2xl flex items-center justify-center flex-shrink-0 transition-all ${
-                  msg.role === 'user' 
-                  ? 'bg-[var(--primary)] text-[var(--surface)] shadow-[var(--shadow)] border border-[var(--primary)]' 
-                  : 'bg-[var(--surface)] border border-[var(--border)] shadow-sm'
-                }`}>
-                  {msg.role === 'user' ? <User className="w-5 h-5 md:w-6 md:h-6" /> : <Bot className="w-5 h-5 md:w-6 md:h-6 text-[var(--primary)]" />}
-                </div>
-                
-                <div className={`flex-1 min-w-0 ${msg.role === 'user' ? 'text-right' : 'text-left'}`}>
-                  <div className={`inline-block w-full text-left`}>
-                    {msg.image && (
-                      <div className="mb-4 rounded-2xl md:rounded-3xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] max-w-sm ml-auto mr-0 md:mr-auto">
-                        <img src={msg.image} alt="User shared" className="w-full h-auto max-h-[300px] object-cover" />
-                      </div>
-                    )}
-                    {msg.role === 'model' && (msg.text.toLowerCase().includes('i see') || msg.text.toLowerCase().includes('previously') || msg.text.toLowerCase().includes('last week') || msg.text.toLowerCase().includes('recorded') || msg.text.toLowerCase().includes('trend')) && (
-                      <div className="mb-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--success-bg)] border border-[var(--primary)]/25 w-fit">
-                        <Cpu className="w-3 h-3 text-[var(--primary)]" />
-                        <span className="text-[8px] font-black uppercase tracking-widest text-[var(--primary)]">Botanical Memory Engaged</span>
-                      </div>
-                    )}
-                    
-                    {msg.role === 'model' && (msg.text.toLowerCase().includes('projection') || msg.text.toLowerCase().includes('forecast') || msg.text.toLowerCase().includes('risk') || msg.text.toLowerCase().includes('likely') || msg.text.toLowerCase().includes('predict')) && (
-                      <div className="mb-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--accent)] border border-[var(--accent-strong)] w-fit">
-                        <Cloud className="w-3 h-3 text-teal-800" />
-                        <span className="text-[8px] font-black uppercase tracking-widest text-teal-800">Predictive Intelligence Active</span>
-                      </div>
-                    )}
-
-                    {msg.role === 'model' && msg.image && (
-                      <div className="mb-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--primary-soft)] border border-[var(--border)] w-fit">
-                        <Camera className="w-3 h-3 text-[var(--primary)]" />
-                        <span className="text-[8px] font-black uppercase tracking-widest text-[var(--primary)]">Deep Tissue Scan Complete</span>
-                      </div>
-                    )}
-                    <div className={`markdown-body max-w-none prose prose-sm ${msg.role === 'user' ? 'prose-headings:text-[var(--text-primary)] text-[var(--text-primary)] p-4 bg-[var(--primary-soft)]/70 rounded-[var(--radius-component)] border border-[var(--border)]' : 'text-[var(--text-primary)] p-5 bg-[var(--surface)] rounded-[var(--radius-component)] border border-[var(--border)] shadow-[var(--shadow)]'}`}>
-                      <Markdown components={msg.role === 'model' ? {
-                        strong: ({ children }) => {
-                          const colors = [
-                            'text-[var(--primary)] bg-[var(--success-bg)] border-[var(--primary)]/20',
-                            'text-teal-900 bg-[var(--accent)] border-[var(--accent-strong)]',
-                            'text-amber-900 bg-[var(--warning-bg)] border-amber-300/70',
-                            'text-amber-950 bg-[var(--humidity-bg)] border-orange-200',
-                            'text-[var(--primary)] bg-[var(--primary-soft)] border-[var(--border)]'
-                          ];
-                          const colorIndex = (typeof children === 'string' ? children.length : 0) % colors.length;
-                          return (
-                            <span className={`inline-block px-2.5 py-0.5 my-0.5 mx-0.5 rounded-lg border font-bold uppercase tracking-wider text-[11px] ${colors[colorIndex]}`}>
-                              {children}
-                            </span>
-                          );
-                        }
-                      } : undefined}>
-                        {msg.text}
-                      </Markdown>
-                    </div>
-
-                    {msg.role === 'model' && (
-                      <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[var(--border)] text-muted">
-                        <button
-                          onClick={() => handleCopy(msg.text, idx.toString())}
-                          className="p-1.5 hover:text-[var(--primary)] rounded-lg hover:bg-[var(--primary-soft)]/50 transition-colors cursor-pointer"
-                          title="Copy text"
-                        >
-                          {copiedId === idx.toString() ? <Check className="w-3.5 h-3.5 text-[var(--primary)]" /> : <Copy className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          onClick={() => speak(msg.text)}
-                          className="p-1.5 hover:text-[var(--primary)] rounded-lg hover:bg-[var(--primary-soft)]/50 transition-colors cursor-pointer"
-                          title="Read aloud"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            const targetId = msg.id || idx.toString();
-                            setMessageFeedback(targetId, msg.feedback === 'like' ? null : 'like');
-                          }}
-                          className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer ${msg.feedback === 'like' ? 'text-[var(--primary)]' : 'hover:text-[var(--primary)]'}`}
-                          title="Helpful"
-                        >
-                          <ThumbsUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            const targetId = msg.id || idx.toString();
-                            setMessageFeedback(targetId, msg.feedback === 'dislike' ? null : 'dislike');
-                          }}
-                          className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer ${msg.feedback === 'dislike' ? 'text-red-400' : 'hover:text-[var(--primary)]'}`}
-                          title="Not helpful"
-                        >
-                          <ThumbsDown className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-
-            {isLoading && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex gap-4 md:gap-6"
-              >
-                <div className="w-8 h-8 md:w-10 md:h-10 rounded-xl md:rounded-2xl bg-surface border border-[var(--border)] flex items-center justify-center flex-shrink-0">
-                  <Bot className="w-5 h-5 md:w-6 md:h-6 text-[var(--primary)] animate-pulse" />
-                </div>
-                <div className="p-5 bg-white/[0.02] rounded-2xl border border-[var(--border)] flex items-center gap-3">
-                  <Loader2 className="w-4 h-4 text-[var(--primary)] animate-spin" />
-                  <span className="text-xs text-muted font-mono">Synthesizing botanical diagnosis...</span>
-                </div>
-              </motion.div>
-            )}
-
-            {error && (
-              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 text-rose-700 text-xs">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>{error}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {(!user || !user.emailVerified) && (
-                    <button
-                      onClick={() => {
-                        setAuthModalMode(user ? 'verify-email' : 'login');
-                        setAuthModalOpen(true);
-                      }}
-                      className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-[var(--text-primary)] text-xs font-bold rounded-lg transition-colors cursor-pointer"
-                    >
-                      {user ? 'Verify Email' : 'Sign In'}
-                    </button>
-                  )}
-                  <button
-                    onClick={handleRetry}
-                    className="px-3 py-1.5 bg-rose-50 hover:bg-red-500/30 text-rose-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                </div>
+        {/* Scrollable Editorial Stream */}
+        <div
+          ref={chatScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 pt-6 pb-4"
+        >
+          <div className="max-w-[700px] mx-auto flex flex-col gap-6">
+            {isHistoryLoading ? (
+              <div className="py-16 flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+                <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" />
+                <span>Loading conversation...</span>
               </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-        </div>
-
-        {/* Bottom Input & Voice Recording Area */}
-        <div className="p-4 md:p-8 bg-gradient-to-t from-void via-void to-transparent">
-          <div className="max-w-3xl mx-auto space-y-3 relative">
-            {/* Voice Permission/Error Toast */}
-            {voiceError && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-3 text-rose-700 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
-                  <span>{voiceError}</span>
-                </div>
-                <button 
-                  onClick={() => setVoiceError(null)}
-                  className="p-1 hover:text-[var(--primary)] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </motion.div>
-            )}
-
-            {/* Transcribing Status Card */}
-            {isTranscribing && (
+            ) : !hasUserMessages ? (
+              /* Empty / Starter State */
               <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                className="p-4 bg-[var(--surface)] border border-[var(--primary)]/25 rounded-2xl flex items-center justify-between gap-3 shadow-[0_0_30px_rgba(34,197,94,0.2)]"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-[var(--success-bg)] text-[var(--primary)]">
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" />
-                      Transcribing Voice with Gemini Audio AI...
-                    </p>
-                    <p className="text-[11px] text-green-300/70">
-                      Parsing botanical terms, species names, and question semantics
-                    </p>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
-            {/* Selected Image Thumbnail Preview */}
-            {selectedImage && (
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="p-2 bg-surface border border-[var(--border)] rounded-2xl flex items-center gap-3 w-fit group"
+                transition={{ duration: 0.3, ease: EASE_DAMPED }}
+                className="pt-6 pb-4 flex flex-col items-start gap-5"
               >
-                <img src={selectedImage} alt="Preview" className="w-14 h-14 object-cover rounded-xl border border-[var(--border)]" />
-                <div className="text-xs">
-                  <p className="text-primary font-bold">Attached Leaf Image</p>
-                  <p className="text-[10px] text-muted">Ready for botanical analysis</p>
-                </div>
-                <button 
-                  onClick={() => setSelectedImage(null)}
-                  className="p-1.5 hover:bg-[var(--primary-soft)]/50 rounded-full text-muted hover:text-[var(--primary)] transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </motion.div>
-            )}
-
-            {/* ACTIVE AUDIO RECORDING BAR */}
-            {isRecording ? (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="p-3 md:p-4 bg-surface/90 border border-green-500/50 rounded-2xl md:rounded-3xl shadow-[0_0_40px_rgba(34,197,94,0.25)] flex flex-col md:flex-row md:items-center justify-between gap-3 relative overflow-hidden"
-              >
-                {/* Background Ambient Pulse */}
-                <div className="absolute inset-0 bg-gradient-to-r from-red-500/5 via-green-500/10 to-red-500/5 pointer-events-none" />
-
-                {/* Left: Recording Indicator & Duration */}
-                <div className="flex items-center gap-3 z-10">
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-                    <span className="text-xs font-mono font-bold tracking-wider">
-                      {formatDuration(recordingDuration)}
-                    </span>
-                  </div>
-
-                  {/* Dynamic Audio Level Waveform Bars */}
-                  <div className="flex items-center gap-1 h-6 px-2">
-                    {[0.6, 1.2, 0.8, 1.5, 2.0, 1.4, 0.9, 1.7, 1.1, 0.7].map((factor, i) => {
-                      const dynamicHeight = Math.max(6, Math.min(24, (audioLevel / 4) * factor + Math.random() * 4));
-                      return (
-                        <motion.div
-                          key={i}
-                          animate={{ height: dynamicHeight }}
-                          transition={{ duration: 0.1 }}
-                          className="w-1 bg-green-400 rounded-full shadow-[0_0_8px_rgba(74,222,128,0.5)]"
-                        />
-                      );
-                    })}
-                  </div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] text-xs font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+                  <span>Sage · Connected to your garden ({plants.length} plants)</span>
                 </div>
 
-                {/* Center: Live Transcript Preview */}
-                <div className="flex-1 min-w-0 px-2 z-10">
-                  <p className="text-xs text-[var(--primary)] italic truncate">
-                    {interimTranscript ? `"${interimTranscript}"` : "Listening... Speak your plant care question now"}
+                <div>
+                  <h1 className="font-display text-3xl sm:text-4xl leading-tight text-[var(--text-primary)]">
+                    What are we tending today?
+                  </h1>
+                  <p className="text-sm text-[var(--text-secondary)] mt-2 max-w-[540px] leading-relaxed">
+                    Ask a question, upload a leaf photo, or check in on your saved plants using live local weather.
                   </p>
                 </div>
 
-                {/* Right: Action Buttons */}
-                <div className="flex items-center gap-2 z-10 self-end md:self-auto">
-                  {/* Cancel Recording */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+                  {activePlant ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleSend(
+                          `How is my ${activePlant.nickname || activePlant.name} doing and what care does it need next?`
+                        )
+                      }
+                      className="text-left p-4 rounded-2xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] transition-colors cursor-pointer"
+                    >
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                        Your Garden
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--text-primary)] mt-1">
+                        Check on {activePlant.nickname || activePlant.name}
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                        Review health, watering & next steps
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleSend('What are the easiest indoor plants to start with in my climate?')
+                      }
+                      className="text-left p-4 rounded-2xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] transition-colors cursor-pointer"
+                    >
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                        Getting Started
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--text-primary)] mt-1">
+                        Best starter plants for my area
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                        Tailored to local temperature & humidity
+                      </div>
+                    </button>
+                  )}
+
                   <button
-                    onClick={handleCancelRecording}
-                    className="p-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-rose-50 text-muted hover:text-rose-700 border border-[var(--border)] hover:border-rose-200 transition-colors cursor-pointer"
-                    title="Cancel recording"
+                    type="button"
+                    onClick={() =>
+                      void handleSend('My plant has yellowing leaves or brown edges. How do I diagnose it?')
+                    }
+                    className="text-left p-4 rounded-2xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                      Diagnostics
+                    </div>
+                    <div className="text-sm font-semibold text-[var(--text-primary)] mt-1">
+                      Diagnose yellow or brown leaves
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                      Watering, light & root health check
+                    </div>
                   </button>
 
-                  {/* Stop & Insert Text into Input */}
                   <button
-                    onClick={handleStopAndInsert}
-                    className="p-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 text-muted hover:text-[var(--primary)] border border-[var(--border)] transition-colors flex items-center gap-1 text-xs font-bold cursor-pointer"
-                    title="Stop & Edit question in input box"
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-left p-4 rounded-2xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] transition-colors sm:col-span-2 flex items-center justify-between cursor-pointer"
                   >
-                    <FileText className="w-4 h-4" />
-                    <span className="hidden sm:inline">Edit Text</span>
-                  </button>
-
-                  {/* Stop & Send to Sage */}
-                  <button
-                    onClick={handleStopAndSend}
-                    className="px-4 py-2.5 rounded-xl bg-green-500 hover:bg-green-400 text-[var(--text-primary)] font-bold text-xs flex items-center gap-2 transition-all shadow-[0_0_20px_rgba(34,197,94,0.4)] cursor-pointer"
-                    title="Send Spoken Question to Sage"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>Send Query</span>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                        Photo Check
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--text-primary)] mt-1">
+                        Upload a plant photo for Sage to inspect
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                        Attach a clear photo of leaves, stems, or soil
+                      </div>
+                    </div>
+                    <span className="w-9 h-9 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
                   </button>
                 </div>
               </motion.div>
             ) : (
-              /* STANDARD INPUT BAR (With Mic Audio Button) */
-              <div className="flex items-center gap-2 md:gap-3 p-2 bg-[var(--surface-muted)]/95 backdrop-blur-xl border border-[var(--border)] focus-within:border-[var(--primary)]/25 rounded-2xl md:rounded-3xl shadow-2xl transition-all">
-                {/* Image Upload Button */}
-                <motion.button
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`p-3 md:p-3.5 rounded-xl md:rounded-2xl transition-all cursor-pointer ${
-                    selectedImage ? 'text-[var(--primary)] bg-[var(--primary-soft)] border border-[var(--primary)]/25' : 'text-[#5A6D57] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)]/50'
-                  }`}
-                  title="Upload Plant Image for Diagnostic"
-                >
-                  <ImageIcon className="w-5 h-5" />
-                </motion.button>
-                <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  onChange={handleImageSelect} 
-                  accept="image/*" 
-                  className="hidden" 
-                />
-                
-                {/* MICROPHONE AUDIO RECORDING BUTTON */}
-                <motion.button
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={handleMicClick}
-                  className="p-3 md:p-3.5 rounded-xl md:rounded-2xl text-[var(--primary)] hover:bg-[var(--primary-soft)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-all cursor-pointer relative shadow-[var(--shadow)]"
-                  title="Ask via Voice (Microphone Audio Recording)"
-                >
-                  <Mic className="w-5 h-5" />
-                </motion.button>
-                
-                {/* Text Message Input */}
-                <input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-                  placeholder={selectedImage ? "Add questions about this image or press Enter..." : "Ask Sage a plant question or tap mic to speak..."}
-                  className="flex-1 bg-transparent border-none focus:ring-0 px-2 py-3 placeholder:text-[var(--text-secondary)] text-sm md:text-base outline-none text-[var(--text-primary)]"
-                />
-                
-                {/* Send Button */}
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => handleSend()}
-                  disabled={isLoading || (!input.trim() && !selectedImage)}
-                  className={`p-3 md:p-3.5 rounded-xl md:rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
-                    (input.trim() || selectedImage) && !isLoading 
-                    ? 'bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] shadow-[var(--shadow)] font-bold' 
-                    : 'bg-[var(--surface-muted)] text-[var(--text-secondary)] cursor-not-allowed opacity-40'
-                  }`}
-                  title="Send Message"
-                >
-                  {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
-                </motion.button>
-              </div>
+              /* Conversation Messages */
+              <AnimatePresence initial={false}>
+                {messages.map((msg, index) => {
+                  const key = msg.id || `msg-${index}`;
+                  if (msg.role === 'user') {
+                    return (
+                      <motion.div
+                        key={key}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.24, ease: EASE_DAMPED }}
+                        className="flex justify-end group"
+                      >
+                        <div className="max-w-[85%] sm:max-w-[78%] bg-[var(--surface-muted)] border border-[var(--border)] rounded-2xl rounded-tr-sm px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)] space-y-2">
+                          {msg.image && (
+                            <img
+                              src={msg.image}
+                              alt="Uploaded plant"
+                              className="max-h-48 rounded-xl object-cover border border-[var(--border)]"
+                            />
+                          )}
+                          <p className="whitespace-pre-wrap">{msg.text}</p>
+                        </div>
+                      </motion.div>
+                    );
+                  }
+
+                  return (
+                    <motion.article
+                      key={key}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.28, ease: EASE_DAMPED }}
+                      className="flex flex-col gap-3"
+                    >
+                      {index > 0 && (
+                        <ContextTrace
+                          title={`Checked your garden (${contextMeta.plantCount} ${
+                            contextMeta.plantCount === 1 ? 'plant' : 'plants'
+                          }) & climate`}
+                          steps={contextMeta.steps}
+                        />
+                      )}
+
+                      <div className="prose prose-sm max-w-none text-[var(--text-primary)] prose-headings:font-display prose-headings:text-[var(--text-primary)] prose-headings:font-normal prose-p:leading-relaxed prose-strong:text-[var(--primary)] prose-li:my-0.5">
+                        <Markdown>{msg.text}</Markdown>
+                      </div>
+
+                      {msg.text && (
+                        <div className="flex items-center gap-1 pt-0.5 text-[var(--text-secondary)]">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyMessage(msg, key)}
+                            title="Copy response"
+                            className="p-1.5 rounded-lg hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                          >
+                            {copiedId === key ? (
+                              <Check className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSpeakMessage(msg, key)}
+                            title={isSpeaking && speakingMsgKey === key ? 'Stop reading' : 'Read aloud'}
+                            className="p-1.5 rounded-lg hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                          >
+                            {isSpeaking && speakingMsgKey === key ? (
+                              <VolumeX className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          {msg.id && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void setMessageFeedback(
+                                    msg.id!,
+                                    msg.feedback === 'like' ? null : 'like'
+                                  )
+                                }
+                                title="Helpful"
+                                className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer ${
+                                  msg.feedback === 'like'
+                                    ? 'text-[var(--primary)]'
+                                    : 'hover:text-[var(--primary)]'
+                                }`}
+                              >
+                                <ThumbsUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void setMessageFeedback(
+                                    msg.id!,
+                                    msg.feedback === 'dislike' ? null : 'dislike'
+                                  )
+                                }
+                                title="Not helpful"
+                                className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer ${
+                                  msg.feedback === 'dislike'
+                                    ? 'text-rose-600'
+                                    : 'hover:text-rose-600'
+                                }`}
+                              >
+                                <ThumbsDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void deleteMessage(msg.id!)}
+                                title="Delete turn"
+                                className="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer ml-auto"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </motion.article>
+                  );
+                })}
+
+                {isLoading && (
+                  <motion.div
+                    key="thinking-pill"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] w-fit"
+                  >
+                    <motion.span
+                      animate={{ opacity: [0.35, 1, 0.35], scale: [0.85, 1, 0.85] }}
+                      transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                      className="w-2 h-2 rounded-full bg-[var(--primary)]"
+                    />
+                    <span className="text-xs text-[var(--text-secondary)]">
+                      Checking your garden & preparing answer...
+                    </span>
+                  </motion.div>
+                )}
+
+                {(errorInfo || error) && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="rounded-2xl bg-[var(--surface-muted)] border border-[var(--border)] p-4 sm:p-5 shadow-sm"
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <div
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                          errorInfo?.kind === 'rate_limit'
+                            ? 'bg-amber-50 border-amber-200 text-amber-700'
+                            : errorInfo?.kind === 'auth'
+                              ? 'bg-sky-50 border-sky-200 text-sky-700'
+                              : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}
+                      >
+                        {errorInfo?.kind === 'rate_limit' ? (
+                          <Clock className="w-5 h-5" />
+                        ) : errorInfo?.kind === 'network' ? (
+                          <WifiOff className="w-5 h-5" />
+                        ) : errorInfo?.kind === 'auth' ? (
+                          <ShieldAlert className="w-5 h-5" />
+                        ) : (
+                          <AlertCircle className="w-5 h-5" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="font-display text-lg text-[var(--text-primary)] leading-snug">
+                            {errorInfo?.title || 'Unable to get a response'}
+                          </h4>
+                          {rateLimitResetSec > 0 && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold tabular-nums">
+                              Wait {rateLimitResetSec}s
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] mt-1 leading-relaxed">
+                          {errorInfo?.message || error}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                          <button
+                            type="button"
+                            disabled={rateLimitResetSec > 0}
+                            onClick={handleRetry}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--surface)] text-xs font-semibold hover:opacity-95 disabled:opacity-45 transition-opacity cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>
+                              {rateLimitResetSec > 0
+                                ? `Retry in ${rateLimitResetSec}s`
+                                : 'Try again'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={createNewChat}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-medium hover:bg-[var(--primary-soft)]/50 transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>New chat</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             )}
           </div>
         </div>
-      </div>
 
-      {/* Delete Confirmation Modal */}
-      <AnimatePresence>
-        {showDeleteModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowDeleteModal(false)}
-              className="absolute inset-0 bg-void/80 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative w-full max-w-sm bg-[var(--surface)] border border-rose-200 rounded-[var(--radius-card)] p-6 shadow-2xl"
-            >
-              <div className="flex flex-col items-center text-center space-y-4">
-                <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center border border-rose-200">
-                  <AlertCircle className="w-8 h-8 text-rose-700" />
-                </div>
-                
-                <div className="space-y-2">
-                  <h3 className="text-xl font-display font-bold text-primary">Purge Conversation?</h3>
-                  <p className="text-sm text-secondary leading-relaxed">
-                    This action will permanently delete all memory fragments associated with this botanical continuum. This cannot be reversed.
-                  </p>
-                </div>
-
-                <div className="flex flex-col w-full gap-2 pt-2">
+        {/* Bottom Dock: Follow-up Suggestions + Floating Pill Composer */}
+        <div className="shrink-0 px-4 sm:px-8 pb-4 pt-2 bg-[var(--surface)] border-t border-[var(--border)]/60">
+          <div className="max-w-[700px] mx-auto flex flex-col gap-2.5">
+            {/* 2–3 Follow-up Suggestion Chips */}
+            {!isLoading && activeSuggestions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {activeSuggestions.map((suggestion, idx) => (
                   <button
-                    onClick={async () => {
-                      if (threadToDelete) {
-                        await deleteThread(threadToDelete);
-                        setShowDeleteModal(false);
-                        setThreadToDelete(null);
+                    key={`${suggestion}-${idx}`}
+                    type="button"
+                    onClick={() => void handleSend(suggestion)}
+                    className="px-3 py-1.5 rounded-full bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/70 border border-[var(--border)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <span>{suggestion}</span>
+                    <ArrowRight className="w-3 h-3 text-[var(--primary)]" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Selected Image Preview */}
+            {selectedImage && (
+              <div className="relative w-fit">
+                <img
+                  src={selectedImage}
+                  alt="Attachment preview"
+                  className="h-16 w-16 rounded-xl object-cover border border-[var(--border)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSelectedImage(null)}
+                  aria-label="Remove image"
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[var(--text-primary)] text-[var(--surface)] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {voiceError && (
+              <div className="text-xs text-rose-700 px-1">{voiceError}</div>
+            )}
+
+            {/* Floating Pill Composer */}
+            <div className="bg-[var(--surface-muted)] border border-[var(--border)] focus-within:border-[var(--primary)]/50 rounded-3xl px-3 py-2 flex items-end gap-2 transition-colors">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach plant photo"
+                className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+              >
+                <Paperclip className="w-4 h-4" />
+              </button>
+
+              <div className="flex-1 min-w-0 py-1.5">
+                {isRecording ? (
+                  <VoiceWaveform durationSeconds={recordingDuration} />
+                ) : isTranscribing ? (
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] h-[24px]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--primary)]" />
+                    <span>Transcribing voice...</span>
+                  </div>
+                ) : (
+                  <textarea
+                    ref={textareaRef}
+                    rows={1}
+                    value={input}
+                    onChange={(e) => {
+                      setInput(e.target.value);
+                      e.target.style.height = 'auto';
+                      e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        if (!user) {
+                          setAuthModalOpen(true);
+                          return;
+                        }
+                        void handleSend();
                       }
                     }}
-                    className="w-full py-3 bg-red-500 text-white rounded-xl font-bold hover:bg-red-600 transition-colors cursor-pointer"
-                  >
-                    Confirm Deletion
-                  </button>
-                  <button
-                    onClick={() => setShowDeleteModal(false)}
-                    className="w-full py-3 bg-surface text-secondary rounded-xl font-bold hover:text-primary transition-colors border border-[var(--border)] cursor-pointer"
-                  >
-                    Abort
-                  </button>
-                </div>
+                    placeholder="Ask Sage about your plants, watering, or upload a leaf photo..."
+                    className="w-full bg-transparent resize-none outline-none text-sm leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/75 max-h-[120px] block"
+                  />
+                )}
               </div>
-            </motion.div>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleVoice()}
+                title={isRecording ? 'Stop recording' : 'Voice input'}
+                className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  isRecording
+                    ? 'bg-rose-100 text-rose-700'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)]'
+                }`}
+              >
+                {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-4 h-4" />}
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading || rateLimitResetSec > 0 || (!input.trim() && !selectedImage)}
+                onClick={() => {
+                  if (!user) {
+                    setAuthModalOpen(true);
+                    return;
+                  }
+                  void handleSend();
+                }}
+                title={rateLimitResetSec > 0 ? `Wait ${rateLimitResetSec}s` : 'Send message'}
+                className="w-9 h-9 shrink-0 rounded-full bg-[var(--primary)] hover:opacity-95 text-[var(--surface)] flex items-center justify-center transition-opacity disabled:opacity-40 cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between px-2 text-[11px] text-[var(--text-secondary)]">
+              <span>Sage checks your garden & local weather before replying.</span>
+              <span className="tabular-nums font-medium">
+                {rateLimitResetSec > 0
+                  ? `Rate limit · Wait ${rateLimitResetSec}s`
+                  : `${promptsRemaining}/${promptLimit} prompts left / min`}
+              </span>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      </main>
+
+      {/* ZONE 2: LIVE GARDEN CONTEXT PANEL */}
+      {isDesktop ? (
+        <AnimatePresence initial={false}>
+          {isSpecimenOpen && (
+            <motion.aside
+              key="desktop-specimen"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 350, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.28, ease: EASE_DAMPED }}
+              className="h-full overflow-hidden border-l border-[var(--border)] bg-[var(--surface-muted)]"
+            >
+              {renderSpecimenPanel()}
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      ) : (
+        <AnimatePresence>
+          {isSpecimenOpen && (
+            <>
+              <motion.div
+                key="mobile-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsSpecimenOpen(false)}
+                className="fixed inset-0 bg-black/25 backdrop-blur-[2px] z-40"
+              />
+              <motion.aside
+                key="mobile-specimen"
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ duration: 0.28, ease: EASE_DAMPED }}
+                className="fixed top-0 right-0 bottom-0 z-50 border-l border-[var(--border)] bg-[var(--surface-muted)]"
+              >
+                {renderSpecimenPanel()}
+              </motion.aside>
+            </>
+          )}
+        </AnimatePresence>
+      )}
 
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        initialMode={authModalMode}
+        initialMode="login"
       />
     </div>
   );
