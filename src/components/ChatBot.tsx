@@ -237,17 +237,22 @@ export const ChatBot: React.FC<ChatBotProps> = ({
     return plants[0];
   }, [plants, selectedPlantId, messages]);
 
-  // Auto-scroll on new messages
+  const lastMessageText = messages[messages.length - 1]?.text || '';
+  const isWaitingForFirstToken =
+    isLoading &&
+    (messages[messages.length - 1]?.role !== 'model' || !lastMessageText);
+
+  // Auto-scroll on new messages and streaming token chunks
   useEffect(() => {
     requestAnimationFrame(() => {
       if (chatScrollRef.current) {
         chatScrollRef.current.scrollTo({
           top: chatScrollRef.current.scrollHeight,
-          behavior: 'smooth'
+          behavior: isLoading ? 'auto' : 'smooth'
         });
       }
     });
-  }, [messages.length, isLoading, currentThreadId]);
+  }, [messages.length, lastMessageText, isLoading, currentThreadId]);
 
   const currentThread = threads.find((t) => t.id === currentThreadId) || null;
   const hasUserMessages = messages.some((m) => m.role === 'user');
@@ -325,9 +330,13 @@ export const ChatBot: React.FC<ChatBotProps> = ({
         type: 'success'
       });
     } catch (err: any) {
+      const raw = String(err?.message || '');
+      const friendly = raw.trim().startsWith('{')
+        ? 'Could not save reminder due to account permissions. Please refresh and try again.'
+        : raw || 'Unable to save reminder right now.';
       setToast({
         title: 'Could Not Schedule',
-        body: err?.message || 'Unable to save reminder right now.',
+        body: friendly,
         type: 'error'
       });
     } finally {
@@ -516,7 +525,7 @@ export const ChatBot: React.FC<ChatBotProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto] h-[calc(100dvh-104px)] min-h-[540px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] font-ui shadow-[var(--shadow)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] h-[calc(100dvh-104px)] min-h-[540px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] font-ui shadow-[var(--shadow)]">
       {/* ZONE 1: EDITORIAL CHAT WORKSPACE */}
       <main className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-[var(--surface)] relative">
         {/* 56px Top Bar */}
@@ -794,9 +803,14 @@ export const ChatBot: React.FC<ChatBotProps> = ({
 
                       <div className="prose prose-sm max-w-none text-[var(--text-primary)] prose-headings:font-display prose-headings:text-[var(--text-primary)] prose-headings:font-normal prose-p:leading-relaxed prose-strong:text-[var(--primary)] prose-li:my-0.5">
                         <Markdown>{msg.text}</Markdown>
+                        {isLoading && index === messages.length - 1 && (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--primary)] font-medium mt-1">
+                            <span className="w-1.5 h-3.5 bg-[var(--primary)] rounded-sm animate-pulse" />
+                          </span>
+                        )}
                       </div>
 
-                      {msg.text && (
+                      {msg.text && !(isLoading && index === messages.length - 1) && (
                         <div className="flex items-center gap-1 pt-0.5 text-[var(--text-secondary)]">
                           <button
                             type="button"
@@ -874,7 +888,7 @@ export const ChatBot: React.FC<ChatBotProps> = ({
                   );
                 })}
 
-                {isLoading && (
+                {isWaitingForFirstToken && (
                   <motion.div
                     key="thinking-pill"
                     initial={{ opacity: 0, y: 6 }}

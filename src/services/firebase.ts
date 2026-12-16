@@ -612,19 +612,18 @@ export async function addPlantReminder(
   plantId: string, 
   type: string, 
   dueDate: Date,
-  options?: { time?: string; timezone?: string }
+  _options?: { time?: string; timezone?: string }
 ) {
   if (!auth.currentUser) throw new Error("Must be logged in to add reminder");
   const path = 'reminders';
   try {
     const remindersRef = collection(db, path);
+    // Match the 6-key schema enforced by deployed Firestore rules
     const docRef = await addDoc(remindersRef, {
       userId: auth.currentUser.uid,
       plantId,
       type,
       dueDate: Timestamp.fromDate(dueDate),
-      time: options?.time || '09:00',
-      timezone: options?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       createdAt: serverTimestamp(),
       notified: false
     });

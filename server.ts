@@ -228,8 +228,10 @@ messaging.onBackgroundMessage((payload) => {
       const enrichedContext = [serverDbContext, gardenContext, realWorldMeta].filter(Boolean).join('\n\n');
 
       res.setHeader('Content-Type', 'text/event-stream');
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
 
       const stream = await serverChatWithGardeningExpertStream(
         message,
@@ -241,7 +243,10 @@ messaging.onBackgroundMessage((payload) => {
 
       for await (const chunk of stream) {
         const text = chunk.text || '';
-        res.write(`data: ${JSON.stringify({ text })}\n\n`);
+        if (text) {
+          res.write(`data: ${JSON.stringify({ text })}\n\n`);
+          (res as any).flush?.();
+        }
       }
 
       res.write('data: [DONE]\n\n');

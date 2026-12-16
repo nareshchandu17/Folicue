@@ -180,25 +180,38 @@ export function useChatBot() {
     fetchThreads();
   }, [fetchThreads]);
 
-  // Fetch History for current thread
+  const skipNextHistoryFetchRef = useRef<string | null>(null);
+
+  // Fetch History ONLY when switching to an existing thread (never wipe on fresh page load or after sending)
   useEffect(() => {
     const fetchHistory = async () => {
-      if (!user || isLoading) return; // Don't fetch if currently sending
+      if (!user) return;
+      if (!currentThreadId) {
+        setMessages([{ role: 'model', text: DEFAULT_GREETING }]);
+        setLatestSuggestions([]);
+        return;
+      }
+      if (skipNextHistoryFetchRef.current === currentThreadId) {
+        skipNextHistoryFetchRef.current = null;
+        return;
+      }
       setIsHistoryLoading(true);
       try {
-        const history = await getChatHistory(currentThreadId || undefined, 50);
+        const history = await getChatHistory(currentThreadId, 50);
         if (history.length > 0) {
-          setMessages(history.map((m) => {
+          const parsedMessages: Message[] = history.map((m) => {
             if (m.role === 'model') {
               const { cleanText, suggestions } = parseSuggestionsFromText(m.text);
               return { ...m, text: cleanText, suggestions };
             }
-            return m;
-          }));
-        } else if (!currentThreadId) {
-          setMessages([
-            { role: 'model', text: DEFAULT_GREETING }
-          ]);
+            return { ...m };
+          });
+          setMessages(parsedMessages);
+          const lastModel = [...parsedMessages].reverse().find((m) => m.role === 'model');
+          setLatestSuggestions(lastModel?.suggestions || []);
+        } else {
+          setMessages([{ role: 'model', text: DEFAULT_GREETING }]);
+          setLatestSuggestions([]);
         }
       } catch (err) {
         console.error("Failed to load chat history:", err);
@@ -206,8 +219,8 @@ export function useChatBot() {
         setIsHistoryLoading(false);
       }
     };
-    fetchHistory();
-  }, [user, currentThreadId, isLoading]);
+    void fetchHistory();
+  }, [user, currentThreadId]);
 
   const [isRefreshingContext, setIsRefreshingContext] = useState(false);
 
@@ -432,6 +445,7 @@ ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" o
       if (!threadId) {
         const initialTitle = userMessage.slice(0, 30) || "Botanical Scan";
         threadId = await createChatThread(initialTitle);
+        skipNextHistoryFetchRef.current = threadId;
         setCurrentThreadId(threadId);
         fetchThreads();
         
