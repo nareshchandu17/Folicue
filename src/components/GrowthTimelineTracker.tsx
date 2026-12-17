@@ -343,8 +343,8 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
               {/* Submit / Cancel Bar */}
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-1.5 text-[11px] text-[#4D5E54]">
-                  <Sparkles className="w-3 h-3 text-[#1B4332]" />
-                  <span>Updates trend line & growth velocity analysis</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+                  <span>Updates trend line & growth rate</span>
                 </div>
 
                 <div className="flex items-center gap-2">

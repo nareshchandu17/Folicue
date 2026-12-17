@@ -475,14 +475,14 @@ export const IdentifyPlantView: React.FC<IdentifyPlantViewProps> = ({
                     <div className="relative w-16 h-16">
                       <div className="absolute inset-0 rounded-full border-2 border-[#E8EFEC]" />
                       <div className="absolute inset-0 rounded-full border-2 border-[#1B4332] border-t-transparent animate-spin" />
-                      <div className="absolute inset-0 flex items-center justify-center text-[#1B4332]">
-                        <Sparkles className="w-6 h-6 animate-pulse" />
+                      <div className="absolute inset-0 flex items-center justify-center text-[var(--primary)]">
+                        <Leaf className="w-6 h-6 animate-pulse" />
                       </div>
                     </div>
 
                     <div className="text-center space-y-1">
-                      <p className="text-sm font-bold text-[#202B26]">
-                        {isCompressing ? 'Preparing Image...' : 'Analyzing Botanical Signature...'}
+                      <p className="text-sm font-bold text-[var(--text-primary)]">
+                        {isCompressing ? 'Preparing Image...' : 'Analyzing Plant Photo...'}
                       </p>
                       <p className="text-xs text-[#5C7065]">
                         Identifying species, health indicators, and care essentials

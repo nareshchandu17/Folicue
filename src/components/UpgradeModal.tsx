@@ -348,17 +348,17 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                   </div>
                   <h3 className="text-2xl font-bold text-white">Welcome to Folicue Pro!</h3>
                   <p className="text-xs text-slate-300 max-w-xs mx-auto">
-                    25 monthly scans, neural telemetry, and care alerts are now unlocked on your account.
+                    25 monthly scans, voice guidance, and care alerts are now unlocked on your account.
                   </p>
                 </div>
 
                 {/* Success Notification Status Pill */}
                 <div className="p-3.5 rounded-2xl bg-emerald-950/70 border border-emerald-500/40 text-left flex items-start gap-3 shadow-inner">
-                  <Sparkles className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0 animate-pulse" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
                   <div className="text-xs space-y-0.5">
-                    <p className="text-emerald-300 font-bold">Success Notification Dispatched</p>
+                    <p className="text-emerald-300 font-bold">Confirmation Sent</p>
                     <p className="text-slate-300 text-[11px] leading-relaxed">
-                      Plan details for <span className="text-white font-semibold">{lastPayment.planName}</span> ({lastPayment.billingCycle === 'yearly' ? 'Yearly' : 'Monthly'}) have been logged to your Intelligence Log and alert feed.
+                      Plan details for <span className="text-white font-semibold">{lastPayment.planName}</span> ({lastPayment.billingCycle === 'yearly' ? 'Yearly' : 'Monthly'}) have been saved to your notifications.
                     </p>
                   </div>
                 </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Droplets, Sun } from 'lucide-react';
+import { Leaf, Droplets, Sun } from 'lucide-react';
 
 interface PlantInsightsProps {
   insights: string[];
@@ -11,11 +11,11 @@ interface PlantInsightsProps {
 
 export const PlantInsights: React.FC<PlantInsightsProps> = ({ insights, predictedNeeds }) => {
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 flex flex-col justify-between shadow-lg">
+    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 flex flex-col justify-between">
       <div>
         <div className="flex items-center justify-between mb-4">
-          <div className="text-[10px] uppercase tracking-widest text-[var(--primary)] font-bold">Neural Insights</div>
-          <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" />
+          <div className="text-[10px] uppercase tracking-widest text-[var(--primary)] font-bold">Care Insights</div>
+          <Leaf className="w-3.5 h-3.5 text-[var(--primary)]" />
         </div>
         <div className="space-y-4">
           {insights.map((insight, idx) => (

@@ -23,6 +23,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useNotifications } from '../hooks/useNotifications';
 import { useVoice } from '../hooks/useVoice';
 import { DashboardPlant } from '../types/botanical';
+import { Tooltip } from './ui/Tooltip';
 
 interface TopHeaderProps {
   onSearch: (query: string) => void;
@@ -36,6 +37,7 @@ interface TopHeaderProps {
   onSelectPlant?: (plant: DashboardPlant) => void;
   isSidebarOpen?: boolean;
   onToggleSidebar?: () => void;
+  isChatRoute?: boolean;
 }
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
@@ -48,8 +50,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onToggleMobileSidebar,
   gardenPlants = [],
   onSelectPlant,
-  isSidebarOpen = true,
-  onToggleSidebar
+  isChatRoute = false
 }) => {
   const { notifications } = useNotifications();
   const [searchQuery, setSearchQuery] = useState('');
@@ -158,7 +159,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         )}
 
         {/* ACTIVE VOICE RECORDING SEARCH BAR */}
-        {isRecording ? (
+        {!isChatRoute && (isRecording ? (
           <motion.div
             initial={{ scale: 0.96, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -244,27 +245,27 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               )}
 
               {/* VOICE SEARCH MIC TRIGGER BUTTON */}
-              <motion.button
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.92 }}
-                type="button"
-                onClick={handleVoiceTrigger}
-                className={`p-1.5 rounded-full transition-all cursor-pointer flex items-center justify-center ${
-                  isTranscribing 
-                    ? 'text-[var(--primary)] bg-[var(--primary-soft)] border border-[var(--accent-strong)]' 
-                    : 'text-[var(--primary)] hover:bg-[var(--primary-soft)]'
-                }`}
-                title="Voice Search (Speak plant name)"
-              >
-                {isTranscribing ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
-              </motion.button>
+              <Tooltip content="Voice search" side="bottom">
+                <button
+                  type="button"
+                  onClick={handleVoiceTrigger}
+                  className={`p-1.5 rounded-full transition-colors cursor-pointer flex items-center justify-center active:scale-95 ${
+                    isTranscribing 
+                      ? 'text-[var(--primary)] bg-[var(--primary-soft)] border border-[var(--accent-strong)]' 
+                      : 'text-[var(--primary)] hover:bg-[var(--primary-soft)]'
+                  }`}
+                  aria-label="Voice search"
+                >
+                  {isTranscribing ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" />
+                  ) : (
+                    <Mic className="w-4 h-4" />
+                  )}
+                </button>
+              </Tooltip>
             </div>
           </form>
-        )}
+        ))}
 
         {/* VOICE TRANSCRIBING OVERLAY / FEEDBACK TOAST */}
         <AnimatePresence>
@@ -373,20 +374,24 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </div>
 
         {/* Notifications Icon Button */}
-        <button
-          type="button"
-          onClick={onOpenNotifications}
-          className="relative p-2 rounded-[var(--radius-pill)] bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-primary)] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)] transition-colors cursor-pointer"
-          title={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
-          aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+        <Tooltip
+          content={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
+          side="bottom"
         >
-          <Bell className="w-4 h-4" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--primary)] text-[var(--surface)] text-[10px] font-bold leading-none flex items-center justify-center border-2 border-[var(--surface)] tabular-nums shadow-sm">
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            className="relative p-2 rounded-[var(--radius-pill)] bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-primary)] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)] transition-colors cursor-pointer active:scale-95"
+            aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+          >
+            <Bell className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--primary)] text-[var(--surface)] text-[10px] font-bold leading-none flex items-center justify-center border-2 border-[var(--surface)] tabular-nums">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+        </Tooltip>
       </div>
     </header>
   );

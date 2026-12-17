@@ -237,7 +237,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
             {/* Compression Engine Badge */}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/40 border border-emerald-500/20 text-[11px] text-emerald-300/80">
               <Zap className="w-3 h-3 text-emerald-400" />
-              <span>Auto-optimized to ~1600px &lt;800KB for sub-2s neural processing</span>
+              <span>Auto-optimized for fast plant analysis</span>
             </div>
 
             {compressError && (
@@ -245,9 +245,9 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
             )}
 
             {isCompressing && (
-              <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium animate-pulse">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Compressing & downsampling photo...</span>
+              <div className="flex items-center gap-2 text-xs text-[var(--primary)] font-medium animate-pulse">
+                <Camera className="w-3.5 h-3.5" />
+                <span>Optimizing photo...</span>
               </div>
             )}
           </motion.div>

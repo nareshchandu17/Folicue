@@ -238,7 +238,7 @@ export const SeasonalAdviceWidget: React.FC<SeasonalAdviceWidgetProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-0.5">
               <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${seasonColors.badgeBg} ${seasonColors.badgeText} ${seasonColors.badgeBorder} flex items-center gap-1.5`}>
-                <Sparkles className="w-3 h-3" />
+                <SeasonIcon className="w-3 h-3" />
                 Seasonal Botanical Guide
               </span>
               <span className="text-xs text-[#5A6D57] font-medium">

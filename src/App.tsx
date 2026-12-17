@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Leaf, CheckCircle2, AlertTriangle, Activity, Bell, X } from 'lucide-react';
+import { Leaf, Activity, Bell, X } from 'lucide-react';
+import { Toast } from './components/ui/Toast';
 import { Analytics } from '@vercel/analytics/react';
 import { Sidebar, NavigationTab } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
@@ -116,13 +117,14 @@ export default function App() {
           onToggleMobileSidebar={() => c.setIsMobileSidebarOpen(true)}
           isSidebarOpen={c.isSidebarOpen}
           onToggleSidebar={c.toggleSidebar}
+          isChatRoute={c.activeTab === 'chat'}
           gardenPlants={c.gardenPlants}
           onSelectPlant={(plant) => { c.setCurrentPlant(plant); c.setActiveTab('home'); }}
         />
 
         <EmailVerificationBanner onOpenVerificationModal={() => c.openAuthModal('verify-email')} />
 
-        <main className="flex-1 p-2 md:p-4 pb-20">
+        <main className={c.activeTab === 'chat' ? 'flex-1 p-2 md:p-3 overflow-hidden' : 'flex-1 p-2 md:p-4 pb-20'}>
           <Suspense fallback={<PageFallback />}>
             <AnimatePresence mode="wait">
               {c.activeTab === 'home' && (
@@ -277,34 +279,7 @@ export default function App() {
         <NotificationList isOpen={c.isNotificationsOpen} onClose={() => c.setIsNotificationsOpen(false)} />
       </Suspense>
 
-      <AnimatePresence>
-        {c.toast && (
-          <motion.div initial={{ opacity: 0, x: 80, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="fixed top-6 right-6 z-[100] max-w-sm w-full">
-            <div className={`p-4 rounded-2xl bg-[var(--surface)] border ${c.toast.type === 'success' ? 'border-[var(--accent-strong)]' : 'border-[var(--border)]'} shadow-[var(--shadow)] flex items-start gap-3`}>
-              <div className={`p-2 rounded-xl shrink-0 ${
-                c.toast.type === 'warning' || c.toast.type === 'error'
-                  ? 'bg-amber-50 text-amber-700'
-                  : 'bg-[#EBF5EE] text-[#1B4332]'
-              }`}>
-                {c.toast.type === 'success' ? (
-                  <CheckCircle2 className="w-5 h-5" />
-                ) : c.toast.type === 'warning' || c.toast.type === 'error' ? (
-                  <AlertTriangle className="w-5 h-5" />
-                ) : (
-                  <Bell className="w-5 h-5" />
-                )}
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#202B26] text-sm">{c.toast.title}</h4>
-                  <button onClick={() => c.setToast(null)} className="text-[#4D5E54] hover:text-[#202B26] cursor-pointer"><X className="w-4 h-4" /></button>
-                </div>
-                <p className="text-xs text-[#4D5E54] mt-1 leading-relaxed">{c.toast.body}</p>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
 
       <Analytics />
     </div>

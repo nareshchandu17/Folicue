@@ -186,8 +186,8 @@ export const EmailVerificationGate: React.FC<EmailVerificationGateProps> = ({
 
         {/* Footer info & sign out */}
         <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between text-xs text-[#5A6D57]">
-          <span className="flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-[var(--primary)]" />
+          <span className="flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
             Automatic refresh on tab focus
           </span>
           <button

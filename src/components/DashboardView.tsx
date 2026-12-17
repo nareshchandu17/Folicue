@@ -679,8 +679,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             {/* Narrative Summary Callout */}
             <div className="p-4 bg-[var(--surface-muted)] border border-[var(--border)] rounded-2xl flex items-start gap-3">
-              <div className="w-7 h-7 rounded-xl bg-[#EBF5EE] text-[#1B4332] flex items-center justify-center shrink-0 mt-0.5 border border-[#D4E8DA]">
-                <Sparkles className="w-4 h-4" />
+              <div className="w-7 h-7 rounded-xl bg-[var(--primary-soft)] text-[var(--primary)] flex items-center justify-center shrink-0 mt-0.5 border border-[var(--border)]">
+                <Leaf className="w-4 h-4" />
               </div>
               <p className="text-xs md:text-sm text-[#202B26] leading-relaxed font-ui">
                 {(dynamicCare.summary &&
@@ -1061,9 +1061,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* AI Tip Callout */}
           <div className="p-4 bg-[#EBF5EE]/60 border border-[#D4E8DA] rounded-2xl space-y-2 flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#1B4332] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                AI Specialist Tip
+              <span className="text-xs font-bold text-[var(--primary)] flex items-center gap-1.5">
+                <Leaf className="w-3.5 h-3.5" />
+                Care Tip
               </span>
               <button
                 onClick={() => onNavigateToTab('guide')}

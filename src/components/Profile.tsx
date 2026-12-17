@@ -577,7 +577,7 @@ export const Profile: React.FC<ProfileProps> = ({
     if (isSpeaking) {
       stopSpeaking();
     } else {
-      speak("System online. Voice Gardener protocols active. I am Sage, your botanical intelligence core. How shall we safeguard your sanctuary today?");
+      speak("Voice mode is active. I am Sage, your plant care assistant. How can I help with your garden today?");
     }
   };
 
@@ -719,8 +719,8 @@ export const Profile: React.FC<ProfileProps> = ({
   const activeSub = (serverSub && serverSub.isPro) ? (serverSub as any) : getActiveSubscription();
 
   const SETTINGS_TABS: { id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'account', label: 'Profile & Account Form', icon: UserIcon },
-    { id: 'persona', label: 'Sage Intelligence', icon: Brain },
+    { id: 'account', label: 'Profile & Account', icon: UserIcon },
+    { id: 'persona', label: 'Sage Preferences', icon: MessageSquare },
     { id: 'scheduling', label: 'Temporal & Alerts', icon: Globe },
     { id: 'preferences', label: 'Units & Display', icon: SlidersHorizontal },
     { id: 'billing', label: 'Plan & Invoices', icon: CreditCard },
@@ -1064,8 +1064,8 @@ export const Profile: React.FC<ProfileProps> = ({
               {/* 6. Expertise Tier Selection */}
               <div className="space-y-2 pt-1">
                 <label className="text-[11px] uppercase font-bold tracking-wider text-[#425449] flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-[var(--primary)]" />
-                  <span>Botanical Experience Level</span>
+                  <Sprout className="w-3 h-3 text-[var(--primary)]" />
+                  <span>Plant Care Experience</span>
                 </label>
                 <div className="grid sm:grid-cols-3 gap-3">
                   {[
@@ -1205,10 +1205,10 @@ export const Profile: React.FC<ProfileProps> = ({
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 md:p-8 shadow-lg space-y-6">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-4">
               <div className="flex items-center gap-3">
-                <Brain className="w-6 h-6 text-[var(--primary)]" />
+                <MessageSquare className="w-6 h-6 text-[var(--primary)]" />
                 <div>
-                  <h3 className="text-xl font-display font-bold text-[var(--text-primary)]">Sage Cognitive Persona</h3>
-                  <p className="text-xs text-[#425449] mt-0.5">Tune the reasoning depth, narrative style, and voice of your botanical intelligence companion.</p>
+                  <h3 className="text-xl font-display font-bold text-[var(--text-primary)]">Sage Preferences</h3>
+                  <p className="text-xs text-[#425449] mt-0.5">Choose how Sage explains care advice and which plants you focus on.</p>
                 </div>
               </div>
               {savingPrefs && <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" />}
@@ -1217,8 +1217,8 @@ export const Profile: React.FC<ProfileProps> = ({
             {/* Advisory Tone */}
             <div className="space-y-3">
               <label className="text-[11px] font-black uppercase tracking-widest text-[#5A6D57] flex items-center gap-2">
-                <Wand2 className="w-3.5 h-3.5 text-[var(--primary)]" />
-                Advisory Tone & Response Style
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--primary)]" />
+                Response Tone & Style
               </label>
               <div className="grid sm:grid-cols-4 gap-3">
                 {[

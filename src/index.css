@@ -131,14 +131,13 @@
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow);
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 2px rgba(32, 43, 38, 0.03);
+    transition: border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .botanical-card:hover,
   .dashboard-card:hover {
     border-color: var(--accent-strong);
-    box-shadow: 0 12px 36px rgba(37, 77, 54, 0.09);
   }
 
   /* Inner Recessed Sub-container */

@@ -705,8 +705,8 @@ export const RemindersView: React.FC = () => {
           {!searchQuery && filter === 'all' && (
             <div className="pt-6 border-t border-emerald-500/15 w-full max-w-2xl text-left space-y-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-xs font-bold text-emerald-200 tracking-wide uppercase">
+                <span className="w-2 h-2 rounded-full bg-[var(--primary)]" />
+                <span className="text-xs font-bold text-[var(--primary)] tracking-wide uppercase">
                   Or Quick-Start With Recommended Houseplant Routines:
                 </span>
               </div>

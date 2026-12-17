@@ -10,7 +10,7 @@ import {
   Droplets,
   Sun,
   ShieldCheck,
-  Sparkles
+  Sprout
 } from 'lucide-react';
 
 interface DashboardEmptyStateProps {
@@ -182,7 +182,7 @@ export const DashboardEmptyState: React.FC<DashboardEmptyStateProps> = ({
       <div className="p-5 md:p-6 rounded-[var(--radius-card)] bg-[var(--surface)] border border-[var(--border)] space-y-4 shadow-[var(--shadow)]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-600" />
+            <Sprout className="w-4 h-4 text-[var(--primary)]" />
             <h4 className="text-sm font-bold text-[#202B26]">
               Quick Houseplant Care Essentials
             </h4>

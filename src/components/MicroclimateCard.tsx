@@ -189,7 +189,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
             ) : isHighHumidity ? (
               <Wind className="w-5 h-5 text-[var(--primary)] animate-pulse" />
             ) : (
-              <Sparkles className="w-5 h-5 text-[var(--primary)]" />
+              <Wind className="w-5 h-5 text-[var(--primary)]" />
             )}
           </div>
 

@@ -218,7 +218,7 @@ export const FertilizerScheduleTracker: React.FC<FertilizerScheduleTrackerProps>
               transition={{ duration: 0.5 }}
               className="w-14 h-14 rounded-full bg-[#EBF5EE] border-2 border-[var(--primary)] text-[#1B4332] flex items-center justify-center shadow-sm"
             >
-              <Sparkles className="w-7 h-7 animate-spin" />
+              <Droplets className="w-7 h-7" />
             </motion.div>
             <h4 className="text-[16px] font-bold text-[#202B26]">Nutrient Boost Applied!</h4>
             <p className="text-xs text-[#1B4332] max-w-xs">

@@ -695,11 +695,12 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
               </button>
 
               <button
+                type="button"
                 onClick={handleAutoOptimize}
                 className="px-2.5 py-1 rounded-lg bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                title="AI Automatically positions each plant to its ideal light spot"
+                title="Automatically place each plant in its ideal light spot"
               >
-                <Sparkles className="w-3 h-3" />
+                <Sun className="w-3 h-3" />
                 <span>Auto-Arrange</span>
               </button>
 
@@ -729,7 +730,7 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
             {currentPreset.windowPosition === 'all' && (
               <div className="mb-4 w-full py-2 px-4 rounded-xl bg-[#EBF5EE] border border-[#D4E8DA] flex items-center justify-between text-[11px] font-mono text-[#1B4332]">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#1B4332]" />
+                  <Sun className="w-4 h-4 text-[#1B4332]" />
                   <span className="font-bold">360° GREENHOUSE SOLAR GLASS APERTURE</span>
                 </div>
                 <span className="text-[10px] font-bold uppercase">Full Immersion</span>

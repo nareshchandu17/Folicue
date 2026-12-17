@@ -9,7 +9,7 @@ import {
   Sun,
   Wind,
   ShieldAlert,
-  Sparkles,
+  Check,
   Loader2,
   X,
   ThumbsUp,
@@ -33,7 +33,7 @@ const CategoryIcon = ({ category, className }: { category: string; className?: s
     case 'Light': return <Sun className={className} />;
     case 'Soil': return <Wind className={className} />;
     case 'Pests': return <ShieldAlert className={className} />;
-    default: return <Sparkles className={className} />;
+    default: return <Wind className={className} />;
   }
 };
 
@@ -454,7 +454,7 @@ export function CommunityTips() {
                       exit={{ opacity: 0, height: 0 }}
                       className="p-4 bg-[var(--primary-soft)] border border-[var(--primary)]/25 rounded-2xl text-[var(--primary)] text-xs font-bold flex items-center gap-2"
                     >
-                      <Sparkles className="w-4 h-4" />
+                      <Check className="w-4 h-4" />
                       {successMessage}
                     </motion.div>
                   )}
@@ -537,8 +537,8 @@ export function CommunityTips() {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-5 h-5" />
-                      SUBMIT TO COLLECTIVE
+                      <Check className="w-5 h-5" />
+                      Share Tip
                     </>
                   )}
                 </button>

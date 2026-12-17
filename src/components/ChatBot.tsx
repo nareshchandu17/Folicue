@@ -36,6 +36,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 import { compressImage } from '../utils/imageCompressor';
 import { AuthModal } from './AuthModal';
+import { Tooltip } from './ui/Tooltip';
 
 const EASE_DAMPED: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const FALLBACK_PLANT_IMAGE =
@@ -525,7 +526,7 @@ export const ChatBot: React.FC<ChatBotProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] h-[calc(100dvh-104px)] min-h-[540px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] font-ui shadow-[var(--shadow)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] h-[calc(100dvh-104px)] min-h-[540px] w-full overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] font-ui">
       {/* ZONE 1: EDITORIAL CHAT WORKSPACE */}
       <main className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-[var(--surface)] relative">
         {/* 56px Top Bar */}
@@ -812,74 +813,84 @@ export const ChatBot: React.FC<ChatBotProps> = ({
 
                       {msg.text && !(isLoading && index === messages.length - 1) && (
                         <div className="flex items-center gap-1 pt-0.5 text-[var(--text-secondary)]">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyMessage(msg, key)}
-                            title="Copy response"
-                            className="p-1.5 rounded-lg hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                          >
-                            {copiedId === key ? (
-                              <Check className="w-3.5 h-3.5 text-[var(--primary)]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSpeakMessage(msg, key)}
-                            title={isSpeaking && speakingMsgKey === key ? 'Stop reading' : 'Read aloud'}
-                            className="p-1.5 rounded-lg hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                          >
-                            {isSpeaking && speakingMsgKey === key ? (
-                              <VolumeX className="w-3.5 h-3.5 text-[var(--primary)]" />
-                            ) : (
-                              <Volume2 className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          <Tooltip content={copiedId === key ? 'Copied' : 'Copy response'}>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyMessage(msg, key)}
+                              aria-label="Copy response"
+                              className="p-1.5 rounded-lg hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer active:scale-95"
+                            >
+                              {copiedId === key ? (
+                                <Check className="w-3.5 h-3.5 text-[var(--primary)]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </Tooltip>
+                          <Tooltip content={isSpeaking && speakingMsgKey === key ? 'Stop reading' : 'Read aloud'}>
+                            <button
+                              type="button"
+                              onClick={() => handleSpeakMessage(msg, key)}
+                              aria-label={isSpeaking && speakingMsgKey === key ? 'Stop reading' : 'Read aloud'}
+                              className="p-1.5 rounded-lg hover:bg-[var(--surface-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer active:scale-95"
+                            >
+                              {isSpeaking && speakingMsgKey === key ? (
+                                <VolumeX className="w-3.5 h-3.5 text-[var(--primary)]" />
+                              ) : (
+                                <Volume2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </Tooltip>
                           {msg.id && (
                             <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void setMessageFeedback(
-                                    msg.id!,
-                                    msg.feedback === 'like' ? null : 'like'
-                                  )
-                                }
-                                title="Helpful"
-                                className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer ${
-                                  msg.feedback === 'like'
-                                    ? 'text-[var(--primary)]'
-                                    : 'hover:text-[var(--primary)]'
-                                }`}
-                              >
-                                <ThumbsUp className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void setMessageFeedback(
-                                    msg.id!,
-                                    msg.feedback === 'dislike' ? null : 'dislike'
-                                  )
-                                }
-                                title="Not helpful"
-                                className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer ${
-                                  msg.feedback === 'dislike'
-                                    ? 'text-rose-600'
-                                    : 'hover:text-rose-600'
-                                }`}
-                              >
-                                <ThumbsDown className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void deleteMessage(msg.id!)}
-                                title="Delete turn"
-                                className="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer ml-auto"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <Tooltip content="Helpful">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void setMessageFeedback(
+                                      msg.id!,
+                                      msg.feedback === 'like' ? null : 'like'
+                                    )
+                                  }
+                                  aria-label="Helpful"
+                                  className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer active:scale-95 ${
+                                    msg.feedback === 'like'
+                                      ? 'text-[var(--primary)]'
+                                      : 'hover:text-[var(--primary)]'
+                                  }`}
+                                >
+                                  <ThumbsUp className="w-3.5 h-3.5" />
+                                </button>
+                              </Tooltip>
+                              <Tooltip content="Not helpful">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void setMessageFeedback(
+                                      msg.id!,
+                                      msg.feedback === 'dislike' ? null : 'dislike'
+                                    )
+                                  }
+                                  aria-label="Not helpful"
+                                  className={`p-1.5 rounded-lg hover:bg-[var(--surface-muted)] transition-colors cursor-pointer active:scale-95 ${
+                                    msg.feedback === 'dislike'
+                                      ? 'text-rose-600'
+                                      : 'hover:text-rose-600'
+                                  }`}
+                                >
+                                  <ThumbsDown className="w-3.5 h-3.5" />
+                                </button>
+                              </Tooltip>
+                              <Tooltip content="Delete turn">
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteMessage(msg.id!)}
+                                  aria-label="Delete turn"
+                                  className="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer active:scale-95"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </Tooltip>
                             </>
                           )}
                         </div>
@@ -1035,14 +1046,16 @@ export const ChatBot: React.FC<ChatBotProps> = ({
                 onChange={handleImageUpload}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Attach plant photo"
-                className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
-              >
-                <Paperclip className="w-4 h-4" />
-              </button>
+              <Tooltip content="Attach plant photo">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Attach plant photo"
+                  className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors cursor-pointer active:scale-95"
+                >
+                  <Paperclip className="w-4 h-4" />
+                </button>
+              </Tooltip>
 
               <div className="flex-1 min-w-0 py-1.5">
                 {isRecording ? (
@@ -1078,34 +1091,38 @@ export const ChatBot: React.FC<ChatBotProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => void handleToggleVoice()}
-                title={isRecording ? 'Stop recording' : 'Voice input'}
-                className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                  isRecording
-                    ? 'bg-rose-100 text-rose-700'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)]'
-                }`}
-              >
-                {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-4 h-4" />}
-              </button>
+              <Tooltip content={isRecording ? 'Stop recording' : 'Voice input'}>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleVoice()}
+                  aria-label={isRecording ? 'Stop recording' : 'Voice input'}
+                  className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center transition-colors cursor-pointer active:scale-95 ${
+                    isRecording
+                      ? 'bg-rose-100 text-rose-700'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)]'
+                  }`}
+                >
+                  {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-4 h-4" />}
+                </button>
+              </Tooltip>
 
-              <button
-                type="button"
-                disabled={isLoading || rateLimitResetSec > 0 || (!input.trim() && !selectedImage)}
-                onClick={() => {
-                  if (!user) {
-                    setAuthModalOpen(true);
-                    return;
-                  }
-                  void handleSend();
-                }}
-                title={rateLimitResetSec > 0 ? `Wait ${rateLimitResetSec}s` : 'Send message'}
-                className="w-9 h-9 shrink-0 rounded-full bg-[var(--primary)] hover:opacity-95 text-[var(--surface)] flex items-center justify-center transition-opacity disabled:opacity-40 cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-              </button>
+              <Tooltip content={rateLimitResetSec > 0 ? `Wait ${rateLimitResetSec}s` : 'Send message'}>
+                <button
+                  type="button"
+                  disabled={isLoading || rateLimitResetSec > 0 || (!input.trim() && !selectedImage)}
+                  onClick={() => {
+                    if (!user) {
+                      setAuthModalOpen(true);
+                      return;
+                    }
+                    void handleSend();
+                  }}
+                  aria-label={rateLimitResetSec > 0 ? `Wait ${rateLimitResetSec}s` : 'Send message'}
+                  className="w-9 h-9 shrink-0 rounded-full bg-[var(--primary)] hover:opacity-95 text-[var(--surface)] flex items-center justify-center transition-opacity disabled:opacity-40 cursor-pointer active:scale-95"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </Tooltip>
             </div>
 
             <div className="flex items-center justify-between px-2 text-[11px] text-[var(--text-secondary)]">

@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { useSubscription } from '../hooks/useSubscription';
 import { useScanQuota } from '../hooks/useScanQuota';
+import { Tooltip } from './ui/Tooltip';
 
 export type NavigationTab =
   | 'home'
@@ -163,19 +164,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         {onToggleCollapse && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            className="p-1.5 text-[#5C7065] hover:text-[#1B4332] rounded-lg hover:bg-[#F4F8F6] transition-colors duration-150 cursor-pointer shrink-0"
-            title={isCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
-            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4" strokeWidth={1.6} />
-            ) : (
-              <PanelLeftClose className="w-4 h-4" strokeWidth={1.6} />
-            )}
-          </button>
+          <Tooltip content={isCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'} side="right">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1.5 text-[#5C7065] hover:text-[#1B4332] rounded-lg hover:bg-[#F4F8F6] transition-colors duration-150 cursor-pointer shrink-0 active:scale-95"
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" strokeWidth={1.6} />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" strokeWidth={1.6} />
+              )}
+            </button>
+          </Tooltip>
         )}
       </div>
 

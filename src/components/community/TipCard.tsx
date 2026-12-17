@@ -25,7 +25,7 @@ const CategoryIcon: React.FC<{ category?: string }> = ({ category }) => {
     case 'Pests':
       return <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />;
     default:
-      return <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />;
+      return <Wind className="w-3.5 h-3.5" aria-hidden="true" />;
   }
 };
 
