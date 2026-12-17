@@ -1,0 +1,80 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { Server } from 'http';
+import type { AddressInfo } from 'net';
+import { createApp } from '../server';
+
+async function startTestServer(): Promise<{ server: Server; baseUrl: string }> {
+  const app = createApp();
+  return new Promise((resolve) => {
+    const server = app.listen(0, '127.0.0.1', () => {
+      const addr = server.address() as AddressInfo;
+      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    });
+  });
+}
+
+describe('Server Production Hardening', () => {
+  let server: Server | null = null;
+  let baseUrl = '';
+  const originalAppUrl = process.env.APP_URL;
+
+  beforeEach(async () => {
+    process.env.APP_URL = 'https://folicue.example.com';
+    const started = await startTestServer();
+    server = started.server;
+    baseUrl = started.baseUrl;
+  });
+
+  afterEach(async () => {
+    if (originalAppUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = originalAppUrl;
+
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+      server = null;
+    }
+  });
+
+  it('returns 404 with application/json for unmatched /api/* routes', async () => {
+    const res = await fetch(`${baseUrl}/api/nonexistent`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    const body = await res.json();
+    expect(body).toEqual({ error: 'API route not found' });
+  });
+
+  it('enforces CORS on /api/* allowing APP_URL and blocking disallowed origins', async () => {
+    const disallowed = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(disallowed.status).toBe(200);
+    expect(disallowed.headers.get('access-control-allow-origin')).toBeNull();
+
+    const allowed = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'https://folicue.example.com' },
+    });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://folicue.example.com');
+  });
+
+  it('sets baseline security headers and omits x-powered-by on /api/health', async () => {
+    const res = await fetch(`${baseUrl}/api/health`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(res.headers.get('x-powered-by')).toBeNull();
+  });
+
+  it('returns 400 JSON for malformed JSON payloads', async () => {
+    const res = await fetch(`${baseUrl}/api/gemini/title`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"bad":',
+    });
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    const body = await res.json();
+    expect(body.error).toBe('Invalid JSON payload');
+  });
+});

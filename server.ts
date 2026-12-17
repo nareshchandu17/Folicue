@@ -41,6 +41,52 @@ declare global {
 function createApp() {
   const app = express();
 
+  // Trust first reverse-proxy hop (Render / Railway / Fly.io) for accurate req.ip & rate limiting
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  // Baseline security headers (safe for Firebase Auth popups, Razorpay Checkout, and Vite assets)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Strict CORS for /api/* (allows requests without Origin such as server-to-server Razorpay webhooks)
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (!origin) {
+      return next();
+    }
+
+    const allowedOrigins = new Set<string>();
+    if (process.env.APP_URL) {
+      allowedOrigins.add(process.env.APP_URL.replace(/\/+$/, ''));
+    }
+    if (process.env.NODE_ENV !== 'production') {
+      allowedOrigins.add('http://localhost:3000');
+      allowedOrigins.add('http://localhost:3001');
+      allowedOrigins.add('http://localhost:5173');
+      allowedOrigins.add('http://127.0.0.1:3000');
+      allowedOrigins.add('http://127.0.0.1:3001');
+      allowedOrigins.add('http://127.0.0.1:5173');
+    }
+
+    const normalizedOrigin = origin.replace(/\/+$/, '');
+    if (allowedOrigins.has(normalizedOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    }
+
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    return next();
+  });
+
   // JSON middleware with raw buffer capture for webhook HMAC verification
   app.use(express.json({
     limit: '15mb',
@@ -469,7 +515,7 @@ messaging.onBackgroundMessage((payload) => {
 
   // CRON JOB: Process due plant reminders
   if (firebaseAdmin) {
-    cron.schedule('0 * * * *', async () => {
+    const reminderCronTask = cron.schedule('0 * * * *', async () => {
       try {
         const { adminDb, adminMessaging } = firebaseAdmin;
         const remindersRef = adminDb.collection('reminders');
@@ -525,7 +571,30 @@ messaging.onBackgroundMessage((payload) => {
         console.error("Error in reminder cron job:", err);
       }
     });
+    app.locals.reminderCronTask = reminderCronTask;
   }
+
+  // Explicit JSON 404 for unmatched /api/* routes (before SPA fallback)
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
+
+  // Global error-handling middleware
+  app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    if (err instanceof SyntaxError && (err as any).status === 400 && 'body' in err) {
+      return res.status(400).json({ error: 'Invalid JSON payload' });
+    }
+    console.error('Unhandled server error:', err);
+    const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+    const message =
+      process.env.NODE_ENV === 'production' && status === 500
+        ? 'Internal server error'
+        : err?.message || 'Internal server error';
+    return res.status(status).json({ error: message });
+  });
 
   return app;
 }
@@ -552,6 +621,26 @@ async function startServer() {
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    const cronTask = app.locals.reminderCronTask as { stop?: () => void } | undefined;
+    cronTask?.stop?.();
+
+    const forceTimer = setTimeout(() => {
+      console.error('Forced shutdown after 10s timeout.');
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close(() => {
+      clearTimeout(forceTimer);
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 
   return { app, server };
 }
