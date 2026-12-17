@@ -24,7 +24,7 @@ const Profile = lazy(() => import('./components/Profile').then(m => ({ default: 
 const LandingPage = lazy(() => import('./components/LandingPage'));
 const BioSignatureModal = lazy(() => import('./components/BioSignatureModal').then(m => ({ default: m.BioSignatureModal })));
 const GalleryModal = lazy(() => import('./components/GalleryModal').then(m => ({ default: m.GalleryModal })));
-const UpgradeModal = lazy(() => import('./components/UpgradeModal').then(m => ({ default: m.UpgradeModal })));
+const PricingPage = lazy(() => import('./components/PricingPage').then(m => ({ default: m.PricingPage })));
 const NotificationList = lazy(() => import('./components/NotificationList').then(m => ({ default: m.NotificationList })));
 const Onboarding = lazy(() => import('./components/Onboarding').then(m => ({ default: m.Onboarding })));
 const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
@@ -77,6 +77,19 @@ export default function App() {
     );
   }
 
+  if (c.activeTab === 'pricing') {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <PricingPage
+          onOpenAuthModal={() => c.openAuthModal('login')}
+          onNavigateToProfile={() => c.setActiveTab('profile')}
+          onBack={() => c.setActiveTab('home')}
+        />
+        <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="h-screen w-screen bg-[var(--background)] text-[var(--text-primary)] font-ui flex flex-row overflow-hidden selection:bg-[var(--primary-soft)] selection:text-[var(--primary)]">
       <Suspense fallback={null}>
@@ -91,7 +104,7 @@ export default function App() {
         <Sidebar
           activeTab={c.activeTab}
           setActiveTab={(tab) => c.setActiveTab(tab)}
-          onOpenUpgradeModal={() => c.setIsUpgradeModalOpen(true)}
+          onOpenUpgradeModal={() => c.setActiveTab('pricing')}
           onOpenAuthModal={c.openAuthModal}
           onToggleCollapse={c.toggleSidebar}
           isCollapsed={!c.isSidebarOpen}
@@ -109,7 +122,7 @@ export default function App() {
               <Sidebar
                 activeTab={c.activeTab}
                 setActiveTab={(tab) => { c.setActiveTab(tab); c.setIsMobileSidebarOpen(false); }}
-                onOpenUpgradeModal={() => { c.setIsUpgradeModalOpen(true); c.setIsMobileSidebarOpen(false); }}
+                onOpenUpgradeModal={() => { c.setActiveTab('pricing'); c.setIsMobileSidebarOpen(false); }}
                 onOpenAuthModal={(mode) => { c.openAuthModal(mode); c.setIsMobileSidebarOpen(false); }}
               />
             </motion.div>
@@ -148,7 +161,18 @@ export default function App() {
                     weatherTemp={c.weatherTemp}
                     weatherHumidity={c.weatherHumidity}
                     onSelectPlant={(plant) => c.setCurrentPlant(plant)}
-                    onOpenBioSignature={() => c.setIsBioModalOpen(true)}
+                    onOpenBioSignature={() => {
+                      if (!c.isProPlan) {
+                        c.setToast({
+                          title: 'Grower Plan Required',
+                          body: 'Bio-Signature diagnostics are included in the Grower plan.',
+                          type: 'info'
+                        });
+                        c.setActiveTab('pricing');
+                        return;
+                      }
+                      c.setIsBioModalOpen(true);
+                    }}
                     onOpenGallery={(plant) => c.handleOpenGallery(plant)}
                     onNavigateToTab={(tab) => c.setActiveTab(tab)}
                     onWaterPlant={c.handleWaterPlant}
@@ -171,7 +195,7 @@ export default function App() {
                     scanLimit={c.scanLimit}
                     isPro={c.isProPlan}
                     nextResetDate={c.nextResetDate}
-                    onOpenUpgradeModal={() => c.setIsUpgradeModalOpen(true)}
+                    onOpenUpgradeModal={() => c.setActiveTab('pricing')}
                   />
                   {c.error && (
                     <div className="max-w-xl mx-auto mt-4 p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl text-center font-medium">
@@ -274,7 +298,7 @@ export default function App() {
 
               {c.activeTab === 'profile' && (
                 <motion.div key="profile-tab" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-5xl mx-auto p-4 pt-6">
-                  <Profile onNavigateToGarden={() => c.setActiveTab('garden')} onOpenAuthModal={() => c.openAuthModal('login')} onOpenUpgradeModal={() => c.setIsUpgradeModalOpen(true)} />
+                  <Profile onNavigateToGarden={() => c.setActiveTab('garden')} onOpenAuthModal={() => c.openAuthModal('login')} onOpenUpgradeModal={() => c.setActiveTab('pricing')} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -285,8 +309,25 @@ export default function App() {
       <Suspense fallback={null}>
         <AuthModal isOpen={c.isAuthModalOpen} onClose={() => c.setIsAuthModalOpen(false)} initialMode={c.authModalMode} />
         <BioSignatureModal isOpen={c.isBioModalOpen} onClose={() => c.setIsBioModalOpen(false)} plant={c.currentPlant} />
-        {c.galleryPlant && <GalleryModal isOpen={c.isGalleryModalOpen} onClose={() => c.setIsGalleryModalOpen(false)} plantName={c.galleryPlant.name} images={c.galleryPlant.galleryImages} />}
-        <UpgradeModal isOpen={c.isUpgradeModalOpen} onClose={() => c.setIsUpgradeModalOpen(false)} />
+        {c.galleryPlant && (
+          <GalleryModal
+            isOpen={c.isGalleryModalOpen}
+            onClose={() => c.setIsGalleryModalOpen(false)}
+            plantName={c.galleryPlant.name}
+            images={c.galleryPlant.galleryImages}
+            isPro={c.isProPlan}
+            onAddPhoto={(img) => c.handleAddPlantPhoto(c.galleryPlant!.id, img)}
+            onUpgradeRequired={() => {
+              c.setIsGalleryModalOpen(false);
+              c.setToast({
+                title: 'Grower Plan Required',
+                body: 'Seed plan includes 1 photo per plant. Upgrade to Grower for unlimited progress photos.',
+                type: 'info'
+              });
+              c.setActiveTab('pricing');
+            }}
+          />
+        )}
         <NotificationList isOpen={c.isNotificationsOpen} onClose={() => c.setIsNotificationsOpen(false)} />
       </Suspense>
 

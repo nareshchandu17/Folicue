@@ -24,6 +24,7 @@ import {
   getMicroclimateTailoredAdvice,
   MicroclimateAdvice 
 } from '../services/weather';
+import { useSubscription } from '../hooks/useSubscription';
 
 interface MicroclimateCardProps {
   weather?: WeatherData;
@@ -42,6 +43,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
   onQuickMist,
   isMisting = false
 }) => {
+  const { isPro } = useSubscription();
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [localMisted, setLocalMisted] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -104,9 +106,22 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
               <h3 className="text-[16px] font-display font-bold text-[var(--text-primary)] tracking-tight">
                 Micro-climate
               </h3>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)] font-mono font-bold uppercase">
-                Live Sensor Telemetry
-              </span>
+              {isPro ? (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--primary-soft)] border border-[var(--primary)]/25 text-[var(--primary)] font-mono font-bold uppercase">
+                  Proactive Alerts Active
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.history.pushState({ tab: 'pricing' }, '', '/pricing');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)] border border-[var(--border)] text-[#5A6D57] hover:text-[var(--primary)] font-mono font-bold uppercase transition-colors cursor-pointer"
+                >
+                  Grower: Heat &amp; Humidity Alerts
+                </button>
+              )}
             </div>
             <p className="text-[11px] text-[#5A6D57] font-ui mt-0.5">
               Atmospheric guidance tailored to your local environment

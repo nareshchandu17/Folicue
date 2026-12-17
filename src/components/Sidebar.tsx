@@ -35,7 +35,8 @@ export type NavigationTab =
   | 'chat'
   | 'reminders'
   | 'shop'
-  | 'profile';
+  | 'profile'
+  | 'pricing';
 
 interface NavItem {
   id: NavigationTab;

@@ -6,8 +6,43 @@ export const CALENDAR_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
 ];
 
-// In-memory token caching
-let cachedAccessToken: string | null = null;
+const GCAL_TOKEN_KEY = 'folicue_gcal_token';
+const GCAL_EXPIRES_KEY = 'folicue_gcal_expires_at';
+
+function readStoredToken(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const token = window.sessionStorage.getItem(GCAL_TOKEN_KEY);
+    const expiresAt = Number(window.sessionStorage.getItem(GCAL_EXPIRES_KEY) || '0');
+    if (token && expiresAt > Date.now()) {
+      return token;
+    }
+    window.sessionStorage.removeItem(GCAL_TOKEN_KEY);
+    window.sessionStorage.removeItem(GCAL_EXPIRES_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeStoredToken(token: string | null): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (token) {
+      window.sessionStorage.setItem(GCAL_TOKEN_KEY, token);
+      // Google OAuth access tokens typically last 60 mins; cache safely for 50 mins
+      window.sessionStorage.setItem(GCAL_EXPIRES_KEY, String(Date.now() + 50 * 60 * 1000));
+    } else {
+      window.sessionStorage.removeItem(GCAL_TOKEN_KEY);
+      window.sessionStorage.removeItem(GCAL_EXPIRES_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+// In-memory + sessionStorage token caching
+let cachedAccessToken: string | null = readStoredToken();
 let isSigningIn = false;
 
 // Create Google Auth Provider with Calendar Events scope
@@ -22,6 +57,7 @@ calendarAuthProvider.setCustomParameters({
 onAuthStateChanged(auth, (user) => {
   if (!user) {
     cachedAccessToken = null;
+    writeStoredToken(null);
   }
 });
 
@@ -47,6 +83,7 @@ export async function getCalendarAccessToken(forcePrompt = false): Promise<strin
       throw new Error('Could not retrieve Google Calendar access token from authorization credential.');
     }
     cachedAccessToken = credential.accessToken;
+    writeStoredToken(cachedAccessToken);
     return cachedAccessToken;
   } catch (err: any) {
     if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
@@ -61,11 +98,15 @@ export async function getCalendarAccessToken(forcePrompt = false): Promise<strin
 }
 
 export function isCalendarConnected(): boolean {
+  if (!cachedAccessToken) {
+    cachedAccessToken = readStoredToken();
+  }
   return !!cachedAccessToken;
 }
 
 export function disconnectCalendar(): void {
   cachedAccessToken = null;
+  writeStoredToken(null);
 }
 
 export interface GoogleCalendarReminderOption {
@@ -195,6 +236,7 @@ export async function createGoogleCalendarCareEvent(
     const errData = await res.json().catch(() => ({}));
     if (res.status === 401) {
       cachedAccessToken = null;
+      writeStoredToken(null);
       throw new Error('Google Calendar authorization expired. Please reconnect your account.');
     }
     throw new Error(errData.error?.message || `Failed to create calendar event (${res.status})`);
@@ -258,6 +300,7 @@ export async function deleteGoogleCalendarEvent(eventId: string): Promise<boolea
   }
   if (res.status === 401) {
     cachedAccessToken = null;
+    writeStoredToken(null);
     throw new Error('Google Calendar authorization expired. Please reconnect your account.');
   }
 

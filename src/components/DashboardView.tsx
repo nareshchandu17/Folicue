@@ -45,6 +45,8 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../hooks/useAuth';
+import { useSubscription } from '../hooks/useSubscription';
+import { useNotifications } from '../hooks/useNotifications';
 import { savePlantToGarden, signIn, updatePlantNickname } from '../services/firebase';
 import { SeasonalAdviceWidget } from './SeasonalAdviceWidget';
 import { DashboardEmptyState } from './subcomponents/DashboardEmptyState';
@@ -91,6 +93,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onLoadStarterPlants
 }) => {
   const { user } = useAuth();
+  const { isPro } = useSubscription();
+  const { setToast } = useNotifications();
   const [nickname, setNickname] = useState(currentPlant?.nickname || '');
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -175,6 +179,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           window.dispatchEvent(new CustomEvent('floravia_garden_changed'));
         }
         setIsSaved(true);
+      } else if (!isPro && gardenPlants.length >= 5) {
+        setToast({
+          title: 'Seed Plan Plant Limit (5/5)',
+          body: 'Seed plan tracks up to 5 plants in My Plants. Upgrade to Grower for unlimited plants.',
+          type: 'info'
+        });
+        onNavigateToTab('pricing');
+        return;
       } else {
         await savePlantToGarden({
           name: currentPlant.name,

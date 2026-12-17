@@ -8,7 +8,7 @@ import { prefetchGarden } from './useGarden';
 import { DashboardPlant, GrowthMeasurement } from '../types/botanical';
 import { DEFAULT_PLANTS } from '../data/defaultPlants';
 import { PlantSpeciesGuide } from '../data/plantCareData';
-import { savePlantToGarden, getUserPlants } from '../services/firebase';
+import { savePlantToGarden, getUserPlants, updatePlantGalleryImages } from '../services/firebase';
 import { buildUnassessedSavedPlantPayload, buildUnassessedDashboardPlant, savedPlantToDashboardPlant } from '../utils/guideGardenMapper';
 import { POPULAR_CITY_WEATHER } from '../services/weather';
 import { compressImage } from '../utils/imageCompressor';
@@ -24,7 +24,8 @@ const VALID_TABS: readonly NavigationTab[] = [
   'chat',
   'reminders',
   'shop',
-  'profile'
+  'profile',
+  'pricing'
 ] as const;
 
 export function isNotFoundRoute(): boolean {
@@ -199,7 +200,7 @@ export function useAppController() {
     handleImageSelected
   } = useAppState();
 
-  const { toast, setToast } = useNotifications();
+  const { toast, setToast, notify } = useNotifications();
   const {
     limit: scanLimit,
     remaining: remainingScans,
@@ -234,14 +235,14 @@ export function useAppController() {
       if (!isProPlan) {
         setToast({
           title: 'Monthly Free Scan Limit Reached',
-          body: `You have used all 5 free scans for this month. Wait until ${nextResetDate} or upgrade to Folicue Pro for 25 scans/month.`,
+          body: `You have used all 5 free scans for this month. Wait until ${nextResetDate} or upgrade for more scans.`,
           type: 'warning'
         });
-        setIsUpgradeModalOpen(true);
+        setActiveTab('pricing');
       } else {
         setToast({
           title: 'Monthly Pro Scan Limit Reached',
-          body: `You have used all 25 Pro scans for this month. Your quota resets on ${nextResetDate}.`,
+          body: `You have used all 30 Pro scans for this month. Your quota resets on ${nextResetDate}.`,
           type: 'warning'
         });
       }
@@ -322,6 +323,9 @@ export function useAppController() {
       prefetchGarden(user.uid);
     }
   }, [user]);
+
+  const gardenPlantsCountRef = useRef(gardenPlants.length);
+  gardenPlantsCountRef.current = gardenPlants.length;
 
   useEffect(() => {
     if (analysis && lastProcessedAnalysisRef.current !== analysis) {
@@ -409,11 +413,20 @@ export function useAppController() {
         }
       };
 
-      setGardenPlants(prev => [newDashboardPlant, ...prev.filter(p => p.id !== newDashboardPlant.id)]);
+      const reachedFreePlantLimit = !isProPlan && gardenPlantsCountRef.current >= 5;
+      if (!reachedFreePlantLimit) {
+        setGardenPlants(prev => [newDashboardPlant, ...prev.filter(p => p.id !== newDashboardPlant.id)]);
+      }
       setCurrentPlant(newDashboardPlant);
       setActiveTab('home');
 
-      if (user?.uid) {
+      if (user?.uid && reachedFreePlantLimit) {
+        setToast({
+          title: 'Seed Plan Plant Limit (5/5)',
+          body: 'Upgrade to Grower to save more than 5 plants in My Plants.',
+          type: 'info'
+        });
+      } else if (user?.uid) {
         void (async () => {
           let cloudImageUrl = lastImage || undefined;
           if (cloudImageUrl && cloudImageUrl.startsWith('data:image/') && cloudImageUrl.length > 450_000) {
@@ -455,7 +468,7 @@ export function useAppController() {
         });
       }
     }
-  }, [analysis, lastImage, selectedCity, weatherTemp, weatherHumidity, setActiveTab, user?.uid]);
+  }, [analysis, lastImage, selectedCity, weatherTemp, weatherHumidity, setActiveTab, user?.uid, isProPlan, setToast]);
 
   const handleOpenGallery = useCallback((plant: DashboardPlant) => {
     setGalleryPlant(plant);
@@ -514,6 +527,16 @@ export function useAppController() {
       return;
     }
 
+    if (!isProPlan && gardenPlants.length >= 5) {
+      setToast({
+        title: 'Grower Plan Required',
+        body: 'Seed plan tracks up to 5 plants in My Plants. Upgrade to Grower for unlimited plants.',
+        type: 'info'
+      });
+      setActiveTab('pricing');
+      return;
+    }
+
     try {
       const firestoreId = await savePlantToGarden(buildUnassessedSavedPlantPayload(plantGuide));
       const newPlant = buildUnassessedDashboardPlant(
@@ -536,7 +559,7 @@ export function useAppController() {
         type: 'info'
       });
     }
-  }, [gardenPlants, user, selectedCity, weatherTemp, weatherHumidity, setToast, openAuthModal]);
+  }, [gardenPlants, user, selectedCity, weatherTemp, weatherHumidity, setToast, openAuthModal, isProPlan, setActiveTab]);
 
   const handleWaterPlant = useCallback((plantId: string) => {
     const updatePlant = (p: DashboardPlant): DashboardPlant => {
@@ -611,6 +634,80 @@ export function useAppController() {
     setGardenPlants(prev => prev.map(p => updatePlant(p)));
   }, []);
 
+  const handleAddPlantPhoto = useCallback(async (plantId: string, imageUrl: string) => {
+    const existingPlant = gardenPlants.find(p => p.id === plantId) || currentPlant;
+    const currentGallery = existingPlant?.galleryImages || [];
+
+    if (!isProPlan && currentGallery.length >= 1) {
+      setToast({
+        title: 'Grower Plan Required',
+        body: 'Seed plan includes 1 photo per plant. Upgrade to Grower for unlimited progress photos.',
+        type: 'info'
+      });
+      setActiveTab('pricing');
+      return;
+    }
+
+    const nextGallery = [...currentGallery, imageUrl];
+    const updatePlant = (p: DashboardPlant): DashboardPlant =>
+      p.id === plantId ? { ...p, galleryImages: nextGallery } : p;
+
+    setCurrentPlant(prev => (prev ? updatePlant(prev) : null));
+    setGardenPlants(prev => prev.map(p => updatePlant(p)));
+    setGalleryPlant(prev => (prev ? updatePlant(prev) : null));
+
+    const isTransient =
+      plantId.startsWith('scanned-') ||
+      plantId.startsWith('guide-plant-') ||
+      plantId.startsWith('cloud-plant-');
+
+    if (user?.uid && !isTransient) {
+      try {
+        await updatePlantGalleryImages(plantId, nextGallery);
+      } catch (err) {
+        console.warn('Could not persist gallery photo to Firestore:', err);
+      }
+    }
+
+    setToast({
+      title: 'Progress Photo Added',
+      body: `Saved new progress photo (${nextGallery.length} total).`,
+      type: 'success'
+    });
+  }, [gardenPlants, currentPlant, isProPlan, user?.uid, setToast, setActiveTab]);
+
+  // Proactive Heat-Wave & Humidity Alerts (Grower / Pro Plan only)
+  useEffect(() => {
+    if (!isProPlan) return;
+
+    const alertReasons: string[] = [];
+    if (weatherTemp >= 32) {
+      alertReasons.push(`Heat-wave alert (${weatherTemp}°C in ${selectedCity}): Move sensitive plants out of direct midday sun and check topsoil moisture.`);
+    }
+    if (weatherHumidity >= 75) {
+      alertReasons.push(`High humidity alert (${weatherHumidity}% RH in ${selectedCity}): Increase airflow around foliage to prevent fungal spotting.`);
+    } else if (weatherHumidity <= 35) {
+      alertReasons.push(`Dry air alert (${weatherHumidity}% RH in ${selectedCity}): Mist tropical foliage or use a pebble tray to prevent crispy margins.`);
+    }
+
+    if (alertReasons.length === 0) return;
+
+    const todayKey = new Date().toISOString().split('T')[0];
+    const dedupeKey = `folicue_pro_weather_alert_${selectedCity}_${weatherTemp >= 32 ? 'heat' : 'ok'}_${weatherHumidity >= 75 ? 'humhi' : weatherHumidity <= 35 ? 'humlo' : 'ok'}_${todayKey}`;
+    try {
+      if (localStorage.getItem(dedupeKey)) return;
+      localStorage.setItem(dedupeKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+
+    void notify(
+      `Microclimate Alert · ${selectedCity}`,
+      alertReasons[0],
+      'warning'
+    );
+  }, [isProPlan, selectedCity, weatherTemp, weatherHumidity, notify]);
+
   const handleSearch = useCallback((query: string) => {
     if (!query) return;
     const match = gardenPlants.find(p =>
@@ -676,6 +773,7 @@ export function useAppController() {
     handleWaterPlant,
     handleFertilizePlant,
     handleGrowthUpdated,
+    handleAddPlantPhoto,
     handleSearch
   };
 }

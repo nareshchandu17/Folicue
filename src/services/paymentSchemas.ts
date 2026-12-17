@@ -23,15 +23,15 @@ export const CANONICAL_PLANS: CanonicalPlanConfig = {
   ],
   pricing: {
     monthly: {
-      amountINR: 649,
-      amountPaiseINR: 64900,
-      amountUSD: 7.99,
+      amountINR: 199,
+      amountPaiseINR: 19900,
+      amountUSD: 2.99,
       periodDays: 30
     },
     yearly: {
-      amountINR: 5028,
-      amountPaiseINR: 502800,
-      amountUSD: 59.88,
+      amountINR: 1908,
+      amountPaiseINR: 190800,
+      amountUSD: 22.99,
       periodDays: 365
     }
   }

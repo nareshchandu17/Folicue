@@ -28,7 +28,7 @@ vi.mock('razorpay', () => {
       payments = {
         fetch: vi.fn().mockImplementation(async (paymentId: string) => ({
           id: paymentId,
-          amount: 502800,
+          amount: 190800,
           currency: 'INR',
           status: 'captured',
           method: 'CARD'
@@ -63,7 +63,7 @@ describe('Floravia Production Payment Engine', () => {
   // 1. Authoritative Pricing & Order Creation
   // -------------------------------------------------------------
   describe('1. Authoritative Server Order Creation', () => {
-    it('creates an order with canonical server pricing (64900 paise for monthly)', async () => {
+    it('creates an order with canonical server pricing (19900 paise for monthly)', async () => {
       const order = await createPaymentOrder({
         userId: TEST_USER.uid,
         userEmail: TEST_USER.email,
@@ -73,14 +73,14 @@ describe('Floravia Production Payment Engine', () => {
 
       expect(order).toBeDefined();
       expect(order.orderId).toMatch(/^order_/);
-      expect(order.amount).toBe(CANONICAL_PLANS.pricing.monthly.amountPaiseINR); // 64900
+      expect(order.amount).toBe(CANONICAL_PLANS.pricing.monthly.amountPaiseINR); // 19900
       expect(order.currency).toBe('INR');
       expect(order.keyId).toBe(TEST_KEY_ID);
       expect(order.notes.userId).toBe(TEST_USER.uid);
       expect(order.notes.billingCycle).toBe('monthly');
     });
 
-    it('creates an annual order with canonical annual pricing (502800 paise)', async () => {
+    it('creates an annual order with canonical annual pricing (190800 paise)', async () => {
       const order = await createPaymentOrder({
         userId: TEST_USER.uid,
         userEmail: TEST_USER.email,
@@ -88,7 +88,7 @@ describe('Floravia Production Payment Engine', () => {
         billingCycle: 'yearly'
       });
 
-      expect(order.amount).toBe(CANONICAL_PLANS.pricing.yearly.amountPaiseINR); // 502800
+      expect(order.amount).toBe(CANONICAL_PLANS.pricing.yearly.amountPaiseINR); // 190800
       expect(order.billingCycle).toBe('yearly');
     });
 
@@ -255,7 +255,7 @@ describe('Floravia Production Payment Engine', () => {
             entity: {
               id: 'pay_webhookTestPayment999',
               order_id: 'order_webhookTestOrder888',
-              amount: 502800,
+              amount: 190800,
               currency: 'INR',
               status: 'captured',
               notes: {
@@ -298,7 +298,7 @@ describe('Floravia Production Payment Engine', () => {
             entity: {
               id: paymentId,
               order_id: 'order_refundOrder777',
-              amount: 64900,
+              amount: 19900,
               currency: 'INR',
               status: 'captured',
               notes: { userId: refundedUser, billingCycle: 'monthly' }
@@ -320,7 +320,7 @@ describe('Floravia Production Payment Engine', () => {
             entity: {
               id: 'rfnd_001',
               payment_id: paymentId,
-              amount: 64900,
+              amount: 19900,
               currency: 'INR',
               status: 'processed'
             }
@@ -368,7 +368,7 @@ describe('Floravia Production Payment Engine', () => {
             entity: {
               id: 'pay_failedPayment001',
               order_id: order.orderId,
-              amount: 64900,
+              amount: 19900,
               currency: 'INR',
               status: 'failed',
               error_description: 'Payment was declined by issuing bank'

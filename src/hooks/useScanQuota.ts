@@ -4,7 +4,7 @@ import { useSubscription } from './useSubscription';
 import { getUserScanQuota, saveUserScanQuota } from '../services/firebase';
 
 export const FREE_MONTHLY_SCANS = 5;
-export const PRO_MONTHLY_SCANS = 25;
+export const PRO_MONTHLY_SCANS = 30;
 
 interface StoredScanQuota {
   month: string;

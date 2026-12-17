@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { DiseaseDiagnosis } from '../services/gemini';
 import Markdown from 'react-markdown';
 import { motion } from 'motion/react';
-import { Activity, AlertTriangle, CheckCircle, Stethoscope, HeartPulse } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle, Stethoscope, HeartPulse, CalendarPlus, Check, Lock } from 'lucide-react';
+import { useSubscription } from '../hooks/useSubscription';
+import { useNotifications } from '../hooks/useNotifications';
 
 interface DiseaseAnalysisProps {
   diagnosis: DiseaseDiagnosis;
@@ -11,6 +13,78 @@ interface DiseaseAnalysisProps {
 import { FeedbackWidget } from './FeedbackWidget';
 
 export const DiseaseAnalysis: React.FC<DiseaseAnalysisProps> = ({ diagnosis }) => {
+  const { isPro } = useSubscription();
+  const { setToast } = useNotifications();
+  const [addedRecoveryToPlanner, setAddedRecoveryToPlanner] = useState(false);
+
+  const handleAddRecoveryToPlanner = () => {
+    if (!isPro) {
+      setToast({
+        title: 'Grower Plan Required',
+        body: 'Full disease recovery timelines & Care Planner sync are included in the Grower plan.',
+        type: 'info'
+      });
+      window.history.pushState({ tab: 'pricing' }, '', '/pricing');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
+
+    const plantLabel = diagnosis.diseaseName ? `Recovery: ${diagnosis.diseaseName}` : 'Plant Recovery';
+    const addDays = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    };
+
+    const recoveryEvents = [
+      {
+        id: `rec_${Date.now()}_1`,
+        plantId: 'recovery',
+        plantName: plantLabel,
+        type: 'prune',
+        date: addDays(0),
+        time: '09:00',
+        completed: false,
+        notes: 'Isolate plant, prune severely affected leaves, and sanitize shears.'
+      },
+      {
+        id: `rec_${Date.now()}_2`,
+        plantId: 'recovery',
+        plantName: plantLabel,
+        type: 'mist',
+        date: addDays(3),
+        time: '08:30',
+        completed: false,
+        notes: 'Apply targeted treatment & inspect underside of leaves for spread.'
+      },
+      {
+        id: `rec_${Date.now()}_3`,
+        plantId: 'recovery',
+        plantName: plantLabel,
+        type: 'water',
+        date: addDays(10),
+        time: '08:30',
+        completed: false,
+        notes: 'Check new growth & adjust watering cadence for recovery.'
+      }
+    ];
+
+    try {
+      const existingRaw = localStorage.getItem('floravia_care_events');
+      const existing = existingRaw ? JSON.parse(existingRaw) : [];
+      const merged = Array.isArray(existing) ? [...recoveryEvents, ...existing] : recoveryEvents;
+      localStorage.setItem('floravia_care_events', JSON.stringify(merged));
+    } catch {
+      // ignore storage errors
+    }
+
+    setAddedRecoveryToPlanner(true);
+    setToast({
+      title: 'Recovery Timeline Added',
+      body: '3 recovery milestones were added to your Care Planner.',
+      type: 'success'
+    });
+  };
   const container: any = {
     hidden: { opacity: 0 },
     show: {
@@ -122,6 +196,71 @@ export const DiseaseAnalysis: React.FC<DiseaseAnalysisProps> = ({ diagnosis }) =
               </div>
             </motion.div>
           )}
+
+          {/* Structured Disease Recovery Timeline (Grower Plan) */}
+          <motion.div variants={item} className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-5 md:p-6 shadow-lg space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-display font-bold text-[var(--text-primary)]">
+                    Disease Recovery Timeline
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-[#E8EFE9] text-[#2D5A3C]">
+                    Grower
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Structured 3-phase treatment & recovery milestones synced to your Care Planner.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddRecoveryToPlanner}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#18261B] hover:bg-[#2D5A3C] text-[#FAF9F6] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                {!isPro ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Unlock Recovery Timeline</span>
+                  </>
+                ) : addedRecoveryToPlanner ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Added to Care Planner</span>
+                  </>
+                ) : (
+                  <>
+                    <CalendarPlus className="w-3.5 h-3.5" />
+                    <span>Add to Care Planner</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {isPro ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                {[
+                  { phase: 'Day 1 · Isolate', detail: 'Separate from nearby plants, prune damaged foliage, and sanitize tools.' },
+                  { phase: 'Day 3–7 · Treat', detail: 'Apply targeted treatment and monitor leaf undersides for halt in spread.' },
+                  { phase: 'Week 2–3 · Recover', detail: 'Inspect fresh apical growth and resume balanced watering & airflow.' }
+                ].map((step) => (
+                  <div key={step.phase} className="p-3.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)]">
+                    <div className="font-mono text-[11px] font-semibold text-[#2D5A3C] uppercase tracking-wider">
+                      {step.phase}
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+                      {step.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs text-[var(--text-secondary)]">
+                Upgrade to the <strong className="text-[var(--text-primary)]">Grower</strong> plan to unlock the 3-phase recovery schedule and 1-click Care Planner sync.
+              </div>
+            )}
+          </motion.div>
         </>
       )}
 

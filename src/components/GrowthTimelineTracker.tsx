@@ -24,6 +24,8 @@ import {
   CartesianGrid 
 } from 'recharts';
 import { DashboardPlant, GrowthMeasurement } from '../types/botanical';
+import { useSubscription } from '../hooks/useSubscription';
+import { useNotifications } from '../hooks/useNotifications';
 
 interface GrowthTimelineTrackerProps {
   plant: DashboardPlant;
@@ -34,6 +36,20 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
   plant,
   onGrowthUpdated
 }) => {
+  const { isPro } = useSubscription();
+  const { setToast } = useNotifications();
+
+  const requireGrowerForGrowth = () => {
+    if (isPro) return false;
+    setToast({
+      title: 'Grower Plan Required',
+      body: 'Multi-photo & growth progression tracking is included in the Grower plan.',
+      type: 'info'
+    });
+    window.history.pushState({ tab: 'pricing' }, '', '/pricing');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return true;
+  };
   const [unit, setUnit] = useState<'cm' | 'in'>('cm');
   const [measurements, setMeasurements] = useState<GrowthMeasurement[]>([]);
   const [isAdding, setIsAdding] = useState(false);
@@ -102,6 +118,7 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
 
   const handleAddMeasurement = (e: React.FormEvent) => {
     e.preventDefault();
+    if (requireGrowerForGrowth()) return;
     const val = parseFloat(newHeight);
     if (isNaN(val) || val <= 0) {
       setFormError(`Please enter a valid height greater than 0 ${unit}.`);
@@ -234,7 +251,10 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
           {/* Add Measurement Button */}
           <button
             type="button"
-            onClick={() => setIsAdding(!isAdding)}
+            onClick={() => {
+              if (!isAdding && requireGrowerForGrowth()) return;
+              setIsAdding(!isAdding);
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             {isAdding ? (

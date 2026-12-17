@@ -554,6 +554,17 @@ export async function updatePlantNickname(plantId: string, nickname: string) {
   }
 }
 
+export async function updatePlantGalleryImages(plantId: string, galleryImages: string[]) {
+  if (!auth.currentUser) throw new Error("Must be logged in to update plant gallery");
+  const path = `plants/${plantId}`;
+  try {
+    const plantRef = doc(db, 'plants', plantId);
+    await setDoc(plantRef, { galleryImages, updatedAt: serverTimestamp() }, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
 export async function deletePlantFromGarden(plantId: string) {
   if (!auth.currentUser) throw new Error("Must be logged in to remove plants");
   const path = `plants/${plantId}`;

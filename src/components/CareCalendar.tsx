@@ -38,6 +38,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useGarden } from '../hooks/useGarden';
 import { getUserTimezone, getTimezoneDisplayOffset } from '../utils/timezone';
 import { EmptyState } from './EmptyState';
+import { useSubscription } from '../hooks/useSubscription';
+import { useNotifications } from '../hooks/useNotifications';
 
 export function getCurrentMonthLabel(date: Date = new Date()): string {
   return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -45,7 +47,21 @@ export function getCurrentMonthLabel(date: Date = new Date()): string {
 
 export const CareCalendar: React.FC = () => {
   const { user } = useAuth();
+  const { isPro } = useSubscription();
+  const { setToast } = useNotifications();
   const { plants: gardenPlants, reminders: gardenReminders, handleCompleteReminder } = useGarden();
+
+  const requireGrowerForCalendar = () => {
+    if (isPro) return false;
+    setToast({
+      title: 'Grower Plan Required',
+      body: 'Google Calendar 2-way care sync is included in the Grower plan.',
+      type: 'info'
+    });
+    window.history.pushState({ tab: 'pricing' }, '', '/pricing');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return true;
+  };
   const [currentMonth, setCurrentMonth] = useState(() => getCurrentMonthLabel());
   const [events, setEvents] = useState<CareCalendarEvent[]>(() => {
     try {
@@ -61,7 +77,7 @@ export const CareCalendar: React.FC = () => {
   });
 
   // Google Calendar Integration States
-  const [isCalendarLinked, setIsCalendarLinked] = useState<boolean>(false);
+  const [isCalendarLinked, setIsCalendarLinked] = useState<boolean>(() => isCalendarConnected());
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{ current: number; total: number; plant: string } | null>(null);
   const [syncingEventId, setSyncingEventId] = useState<string | null>(null);
@@ -108,6 +124,7 @@ export const CareCalendar: React.FC = () => {
   };
 
   const handleConnectGoogleCalendar = async () => {
+    if (requireGrowerForCalendar()) return;
     try {
       await getCalendarAccessToken(true);
       setIsCalendarLinked(true);
@@ -132,6 +149,7 @@ export const CareCalendar: React.FC = () => {
   // Sync a single event to Google Calendar
   const handleSyncSingleEvent = async (event: CareCalendarEvent, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (requireGrowerForCalendar()) return;
     setSyncingEventId(event.id);
 
     try {
@@ -178,6 +196,7 @@ export const CareCalendar: React.FC = () => {
 
   // Sync all pending events in batch
   const handleSyncAllPendingEvents = async () => {
+    if (requireGrowerForCalendar()) return;
     const pendingEvents = events.filter(e => !e.completed && !e.googleCalendarSynced);
     if (pendingEvents.length === 0) {
       setCalendarToast({
@@ -304,7 +323,7 @@ export const CareCalendar: React.FC = () => {
     let googleCalendarHtmlLink: string | undefined = undefined;
     let googleCalendarSynced = false;
 
-    if (syncToGoogleCalOnAdd) {
+    if (syncToGoogleCalOnAdd && isPro) {
       try {
         const userTz = getUserTimezone();
         const res = await createGoogleCalendarCareEvent({
@@ -460,11 +479,13 @@ export const CareCalendar: React.FC = () => {
               <div className="flex items-center gap-2">
                 <h3 style={{ color: '#202B26' }} className="text-sm md:text-base font-bold text-[#202B26]">Google Calendar Push Notifications</h3>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  isCalendarLinked 
-                    ? 'bg-[var(--primary-soft)]/65 border-[var(--primary)]/25 text-[#2C4718]' 
-                    : 'bg-[var(--warning-bg)] border-amber-300/80 text-amber-700'
+                  !isPro
+                    ? 'bg-[var(--surface-muted)] border-[var(--border)] text-[#5A6D57]'
+                    : isCalendarLinked 
+                      ? 'bg-[var(--primary-soft)]/65 border-[var(--primary)]/25 text-[#2C4718]' 
+                      : 'bg-[var(--warning-bg)] border-amber-300/80 text-amber-700'
                 }`}>
-                  {isCalendarLinked ? 'Connected' : 'OAuth Ready'}
+                  {!isPro ? 'Grower Plan' : isCalendarLinked ? 'Connected' : 'OAuth Ready'}
                 </span>
               </div>
               <p className="text-xs text-[#425449] mt-0.5">
@@ -475,31 +496,43 @@ export const CareCalendar: React.FC = () => {
 
           {/* Sync CTA Button */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleSyncAllPendingEvents}
-              disabled={isSyncingAll}
-              className="px-4 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-white font-bold text-xs flex items-center gap-2 shadow-[var(--shadow)] transition-all cursor-pointer disabled:opacity-50"
-            >
-              {isSyncingAll ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Syncing ({syncProgress?.current}/{syncProgress?.total})...</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Sync All Care Tasks</span>
-                </>
-              )}
-            </button>
-
-            {!isCalendarLinked && (
+            {!isPro ? (
               <button
-                onClick={handleConnectGoogleCalendar}
-                className="px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] text-[#202B26] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                onClick={requireGrowerForCalendar}
+                className="px-4 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-white font-bold text-xs flex items-center gap-2 shadow-[var(--shadow)] transition-all cursor-pointer"
               >
-                <span>Authorize Calendar</span>
+                <CalendarCheck2 className="w-4 h-4" />
+                <span>Upgrade to Sync Google Calendar</span>
               </button>
+            ) : (
+              <>
+                <button
+                  onClick={handleSyncAllPendingEvents}
+                  disabled={isSyncingAll}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-white font-bold text-xs flex items-center gap-2 shadow-[var(--shadow)] transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isSyncingAll ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Syncing ({syncProgress?.current}/{syncProgress?.total})...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Sync All Care Tasks</span>
+                    </>
+                  )}
+                </button>
+
+                {!isCalendarLinked && (
+                  <button
+                    onClick={handleConnectGoogleCalendar}
+                    className="px-3.5 py-2.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] text-[#202B26] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <span>Authorize Calendar</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

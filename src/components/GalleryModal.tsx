@@ -1,23 +1,66 @@
-import React, { useState } from 'react';
-import { X, ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { X, ChevronLeft, ChevronRight, Image as ImageIcon, Plus, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { compressImage } from '../utils/imageCompressor';
 
 interface GalleryModalProps {
   isOpen: boolean;
   onClose: () => void;
   plantName: string;
   images: string[];
+  isPro?: boolean;
+  onAddPhoto?: (imageUrl: string) => Promise<void> | void;
+  onUpgradeRequired?: () => void;
 }
 
 export const GalleryModal: React.FC<GalleryModalProps> = ({
   isOpen,
   onClose,
   plantName,
-  images
+  images,
+  isPro = false,
+  onAddPhoto,
+  onUpgradeRequired
 }) => {
   const [activeIdx, setActiveIdx] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen || !images || images.length === 0) return null;
+
+  const handleAddPhotoClick = () => {
+    if (!isPro && images.length >= 1) {
+      onUpgradeRequired?.();
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !onAddPhoto) return;
+    setIsUploading(true);
+    try {
+      const reader = new FileReader();
+      const base64: string = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const compressed = await compressImage(base64, {
+        maxDimension: 900,
+        targetMaxSizeBytes: 240 * 1024,
+        initialQuality: 0.78
+      });
+      await onAddPhoto(compressed.base64);
+      setActiveIdx(images.length);
+    } catch (err) {
+      console.error('Failed to add progress photo:', err);
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   const handlePrev = () => {
     setActiveIdx((prev) => (prev === 0 ? images.length - 1 : prev - 1));
@@ -44,12 +87,38 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
                 {plantName} Gallery ({activeIdx + 1}/{images.length})
               </h3>
             </div>
-            <button 
-              onClick={onClose}
-              className="p-1.5 text-[#5A6D57] hover:text-[var(--primary)] rounded-lg hover:bg-[var(--primary-soft)]/70 cursor-pointer transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              {onAddPhoto && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddPhotoClick}
+                    disabled={isUploading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {isUploading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                    <span>{!isPro && images.length >= 1 ? 'Add Photo (Grower)' : 'Add Progress Photo'}</span>
+                  </button>
+                </>
+              )}
+              <button 
+                onClick={onClose}
+                className="p-1.5 text-[#5A6D57] hover:text-[var(--primary)] rounded-lg hover:bg-[var(--primary-soft)]/70 cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Main Active Image with Controls */}

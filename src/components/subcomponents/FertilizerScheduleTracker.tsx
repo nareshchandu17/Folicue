@@ -31,6 +31,8 @@ import {
   FertilizerScheduleCalculation 
 } from '../../utils/fertilizerRequirements';
 import { createGoogleCalendarCareEvent } from '../../services/googleCalendar';
+import { useSubscription } from '../../hooks/useSubscription';
+import { useNotifications } from '../../hooks/useNotifications';
 
 interface FertilizerScheduleTrackerProps {
   plant: DashboardPlant;
@@ -62,6 +64,8 @@ export const FertilizerScheduleTracker: React.FC<FertilizerScheduleTrackerProps>
   onFertilize,
   className = ''
 }) => {
+  const { isPro } = useSubscription();
+  const { setToast } = useNotifications();
   const [customInterval, setCustomInterval] = useState<number | undefined>(undefined);
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [isGuidanceOpen, setIsGuidanceOpen] = useState(false);
@@ -164,6 +168,16 @@ export const FertilizerScheduleTracker: React.FC<FertilizerScheduleTrackerProps>
   }>({ isSyncing: false });
 
   const handleSyncToGoogleCalendar = async () => {
+    if (!isPro) {
+      setToast({
+        title: 'Grower Plan Required',
+        body: 'Google Calendar 2-way care sync is included in the Grower plan.',
+        type: 'info'
+      });
+      window.history.pushState({ tab: 'pricing' }, '', '/pricing');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
     setCalendarSyncStatus({ isSyncing: true });
     try {
       // Calculate date string for calendar

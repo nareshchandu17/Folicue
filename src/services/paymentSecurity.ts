@@ -19,12 +19,12 @@ export const CANONICAL_PRO_PLAN = {
   id: 'pro' as const,
   name: 'Folicue Pro Plan',
   tagline: 'Unlimited neural diagnostics, turgor telemetry, and microclimate sync',
-  priceINRMonthly: 649,
-  priceINRAnnual: 419,  // billed annually ₹5,028 (419 * 12)
-  priceUSDMonthly: 7.99,
-  priceUSDAnnual: 4.99,  // billed annually $59.88 (4.99 * 12)
-  totalAnnualINR: 5028,
-  totalAnnualUSD: 59.88
+  priceINRMonthly: 199,
+  priceINRAnnual: 159,  // billed annually ₹1,908 (159 * 12)
+  priceUSDMonthly: 2.99,
+  priceUSDAnnual: 1.92,  // billed annually $22.99
+  totalAnnualINR: 1908,
+  totalAnnualUSD: 22.99
 };
 
 /**

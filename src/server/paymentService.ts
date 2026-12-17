@@ -114,20 +114,68 @@ export async function createPaymentOrder(params: {
   let razorpayOrderId: string;
 
   if (razorpay) {
+    const createPayload = {
+      amount: amountPaise,
+      currency: 'INR',
+      receipt: `rcpt_${Date.now()}_${params.userId.slice(0, 8)}`,
+      notes
+    };
+
+    const isRateLimitError = (err: any): boolean => {
+      const status = Number(err?.statusCode || err?.status || 0);
+      const desc = String(err?.error?.description || err?.message || '').toLowerCase();
+      return status === 429 || desc.includes('too many requests') || desc.includes('rate limit');
+    };
+
     try {
-      const order: any = await razorpay.orders.create({
-        amount: amountPaise,
-        currency: 'INR',
-        receipt: `rcpt_${Date.now()}_${params.userId.slice(0, 8)}`,
-        notes
-      });
+      const order: any = await razorpay.orders.create(createPayload);
       razorpayOrderId = String(order.id);
-    } catch (err: any) {
-      console.error('Razorpay SDK order creation error:', err?.error || err);
-      throw new OrderCreationError(
-        `Failed to create payment order with gateway: ${err?.error?.description || err.message || 'Gateway error'}`,
-        502
-      );
+    } catch (firstErr: any) {
+      if (isRateLimitError(firstErr)) {
+        // Brief backoff retry before falling back to a recent unpaid order
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        try {
+          const retryOrder: any = await razorpay.orders.create(createPayload);
+          razorpayOrderId = String(retryOrder.id);
+        } catch (retryErr: any) {
+          const fifteenMinsAgo = Date.now() - 15 * 60 * 1000;
+          const reusable = Array.from(memoryTransactions.values())
+            .reverse()
+            .find(
+              (tx) =>
+                tx.userId === params.userId &&
+                tx.planId === planId &&
+                tx.billingCycle === billingCycle &&
+                tx.amountPaise === amountPaise &&
+                tx.status === 'created' &&
+                new Date(tx.createdAt).getTime() >= fifteenMinsAgo
+            );
+
+          if (reusable) {
+            return {
+              orderId: reusable.orderId,
+              amount: reusable.amountPaise,
+              currency: 'INR',
+              keyId,
+              planId: 'pro',
+              billingCycle: reusable.billingCycle,
+              notes
+            };
+          }
+
+          console.error('Razorpay SDK order creation rate-limited:', retryErr?.error || retryErr);
+          throw new OrderCreationError(
+            'Payment gateway is temporarily busy (too many requests). Please wait a few seconds and try again.',
+            429
+          );
+        }
+      } else {
+        console.error('Razorpay SDK order creation error:', firstErr?.error || firstErr);
+        throw new OrderCreationError(
+          `Failed to create payment order with gateway: ${firstErr?.error?.description || firstErr.message || 'Gateway error'}`,
+          502
+        );
+      }
     }
   } else {
     // If running in development without Razorpay credentials, fail with clear error
@@ -304,7 +352,7 @@ export async function verifyPayment(params: {
   // 5. Update Transaction State Machine -> 'captured'
   const billingCycle = transaction?.billingCycle || 'yearly';
   const planTier = transaction?.planId || 'pro';
-  const amount = transaction?.amount || (billingCycle === 'yearly' ? 5028 : 649);
+  const amount = transaction?.amount || (billingCycle === 'yearly' ? 1908 : 199);
   const amountPaise = transaction?.amountPaise || amount * 100;
 
   const nowIso = new Date().toISOString();

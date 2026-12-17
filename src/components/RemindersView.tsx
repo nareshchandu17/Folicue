@@ -31,6 +31,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useNotifications } from '../hooks/useNotifications';
 import { useAuth } from '../hooks/useAuth';
+import { useSubscription } from '../hooks/useSubscription';
 import { createGoogleCalendarCareEvent } from '../services/googleCalendar';
 import { getUserTimezone, getTimezoneDisplayOffset, getNextReminderOccurrence } from '../utils/timezone';
 import { getUserPlants, addCareLog, SavedPlant } from '../services/firebase';
@@ -141,8 +142,9 @@ const STARTER_TEMPLATES: Array<Omit<BotanicalReminder, 'id' | 'enabled'>> = [
 ];
 
 export const RemindersView: React.FC = () => {
-  const { notify } = useNotifications();
+  const { notify, setToast } = useNotifications();
   const { user } = useAuth();
+  const { isPro } = useSubscription();
   
   // Stored reminders
   const [reminders, setReminders] = useState<BotanicalReminder[]>(() => {
@@ -288,7 +290,7 @@ export const RemindersView: React.FC = () => {
     const nextDate = d.toISOString().split('T')[0];
     const userTz = getUserTimezone();
 
-    if (syncToCal) {
+    if (syncToCal && isPro) {
       try {
         const res = await createGoogleCalendarCareEvent({
           plantName: plantName.trim(),
@@ -355,6 +357,16 @@ export const RemindersView: React.FC = () => {
 
   // Sync to Google Calendar
   const handleSyncReminderToCalendar = async (reminder: BotanicalReminder) => {
+    if (!isPro) {
+      setToast({
+        title: 'Grower Plan Required',
+        body: 'Google Calendar 2-way care sync is included in the Grower plan.',
+        type: 'info'
+      });
+      window.history.pushState({ tab: 'pricing' }, '', '/pricing');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
     setSyncingId(reminder.id);
     const d = new Date();
     d.setDate(d.getDate() + Number(reminder.frequencyDays));
