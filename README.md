@@ -33,17 +33,17 @@ Folicue is a full-stack, enterprise-grade botanical intelligence platform design
 
 | Application Dashboard | Species Identification |
 | :---: | :---: |
-| ![Dashboard Overview](public/Screenshot%20(1492).png) | ![Plant Identification](public/Screenshot%202026-07-26%20202106.png) |
+| ![Dashboard Overview](docs/screenshots/dashboard-overview.png) | ![Plant Identification](docs/screenshots/plant-identification.png) |
 | *Bioluminescent overview dashboard featuring active tab navigation, weather integration, and care protocols.* | *Multimodal image upload providing species identification, health scores, and predicted needs.* |
 
 | Pathology & Disease Diagnosis | My Garden Collection |
 | :---: | :---: |
-| ![Disease Diagnosis](public/Screenshot%202026-07-26%20202145.png) | ![My Garden Collection](public/Screenshot%202026-07-26%20202519.png) |
+| ![Disease Diagnosis](docs/screenshots/disease-diagnosis.png) | ![My Garden Collection](docs/screenshots/my-garden-collection.png) |
 | *Pathological scanner identifying leaf diseases, severity levels, and clinical treatment instructions.* | *Personal botanical library tracking individual plant health scores, care reminders, and activity logs.* |
 
 | Sage AI Chatbot & Voice Mode | Community Knowledge & Profile |
 | :---: | :---: |
-| ![Sage AI Assistant](public/Screenshot%202026-07-26%20202552.png) | ![Community Protocols](public/Screenshot%202026-07-26%20202730.png) |
+| ![Sage AI Assistant](docs/screenshots/sage-ai-assistant.png) | ![Community Protocols](docs/screenshots/community-protocols.png) |
 | *Interactive streaming AI chatbot powered by Gemini 3.1 Pro with real-time text-to-speech audio delivery.* | *Crowdsourced botanical care protocols, community upvoting, and personalized gardener profile settings.* |
 
 ---
@@ -196,9 +196,9 @@ Folicue uses a full-stack architecture with a React 19 single-page application f
 ├── index.html                  # HTML entry point with metadata and fonts
 ├── metadata.json               # Platform permissions and metadata definition
 ├── package.json                # Project dependencies and deployment scripts
-├── public/                     # Static assets and screenshot gallery
-│   ├── firebase-messaging-sw.js# Dynamic Web Push Service Worker fallback
-│   └── Screenshot *.png        # Application gallery assets
+├── docs/screenshots/           # README gallery screenshots
+├── public/                     # Static web assets & icons
+│   └── firebase-messaging-sw.js# Dynamic Web Push Service Worker fallback
 ├── server.ts                   # Express server entry point & node-cron schedule
 ├── src/                        # Main frontend application source
 │   ├── App.tsx                 # Root application component & view manager
@@ -413,7 +413,7 @@ Folicue leverages Google's flagship Gemini models via the official `@google/gena
 1. **Clone the repository**:
    ```bash
    git clone https://github.com/nareshchandu17/Folicue.git
-   cd folicue
+   cd Folicue
    ```
 
 2. **Install dependencies**:
