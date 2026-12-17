@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Leaf, Activity, Bell, X } from 'lucide-react';
 import { Toast } from './components/ui/Toast';
+import { PageSkeleton } from './components/ui/PageSkeleton';
 import { Analytics } from '@vercel/analytics/react';
 import { Sidebar, NavigationTab } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
@@ -27,18 +28,10 @@ const UpgradeModal = lazy(() => import('./components/UpgradeModal').then(m => ({
 const NotificationList = lazy(() => import('./components/NotificationList').then(m => ({ default: m.NotificationList })));
 const Onboarding = lazy(() => import('./components/Onboarding').then(m => ({ default: m.Onboarding })));
 const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
+const NotFoundPage = lazy(() => import('./components/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 
 function PageFallback() {
-  return (
-    <div className="flex min-h-[240px] items-center justify-center p-8" role="status" aria-label="Loading view">
-      <div className="flex items-center gap-2.5 text-[#2C4718]">
-        <span className="flex h-8 w-8 animate-pulse items-center justify-center rounded-full bg-[#E2FECE]">
-          <Leaf size={16} aria-hidden="true" />
-        </span>
-        <span className="text-xs font-semibold">Loading...</span>
-      </div>
-    </div>
-  );
+  return <PageSkeleton />;
 }
 
 export default function App() {
@@ -54,6 +47,24 @@ export default function App() {
           <span className="font-display text-2xl">Folicue</span>
         </div>
       </div>
+    );
+  }
+
+  if (c.isNotFound) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <NotFoundPage
+          onGoHome={() => c.setActiveTab('home')}
+          onAskSage={() => {
+            if (c.user) {
+              c.setActiveTab('chat');
+            } else {
+              c.setActiveTab('home');
+              c.openAuthModal('login');
+            }
+          }}
+        />
+      </Suspense>
     );
   }
 

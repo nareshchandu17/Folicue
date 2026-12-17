@@ -27,6 +27,15 @@ const VALID_TABS: readonly NavigationTab[] = [
   'profile'
 ] as const;
 
+export function isNotFoundRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!cleanPath || cleanPath === 'index.html' || cleanPath.startsWith('api')) {
+    return false;
+  }
+  return !(VALID_TABS as readonly string[]).includes(cleanPath);
+}
+
 export function getTabFromUrl(): NavigationTab {
   if (typeof window === 'undefined') return 'home';
   const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -62,8 +71,10 @@ function readScopedGarden(uid?: string): DashboardPlant[] {
 export function useAppController() {
   const { user, loading: authLoading } = useAuth();
   const [activeTab, setActiveTabState] = useState<NavigationTab>(() => getTabFromUrl());
+  const [isNotFound, setIsNotFound] = useState<boolean>(() => isNotFoundRoute());
 
   const setActiveTab = useCallback((tab: NavigationTab, replace = false) => {
+    setIsNotFound(false);
     setActiveTabState(tab);
     const targetPath = tab === 'home' ? '/' : `/${tab}`;
     if (window.location.pathname !== targetPath) {
@@ -77,16 +88,19 @@ export function useAppController() {
 
   useEffect(() => {
     const handleUrlChange = () => {
+      setIsNotFound(isNotFoundRoute());
       setActiveTabState(getTabFromUrl());
     };
 
     window.addEventListener('popstate', handleUrlChange);
     window.addEventListener('hashchange', handleUrlChange);
 
-    const initialTab = getTabFromUrl();
-    const expectedPath = initialTab === 'home' ? '/' : `/${initialTab}`;
-    if (window.location.pathname !== expectedPath && !window.location.pathname.startsWith('/api')) {
-      window.history.replaceState({ tab: initialTab }, '', expectedPath + window.location.search);
+    if (!isNotFoundRoute()) {
+      const initialTab = getTabFromUrl();
+      const expectedPath = initialTab === 'home' ? '/' : `/${initialTab}`;
+      if (window.location.pathname !== expectedPath && !window.location.pathname.startsWith('/api')) {
+        window.history.replaceState({ tab: initialTab }, '', expectedPath + window.location.search);
+      }
     }
 
     return () => {
@@ -614,6 +628,7 @@ export function useAppController() {
     user,
     authLoading,
     activeTab,
+    isNotFound,
     setActiveTab,
     mainScrollRef,
     gardenPlants,

@@ -82,6 +82,17 @@ import {
   RAZORPAY_KEY_ID 
 } from '../services/razorpay';
 import { useSubscription } from '../hooks/useSubscription';
+import { PageSkeleton } from './ui/PageSkeleton';
+
+interface ProfileCacheEntry {
+  plants: SavedPlant[];
+  feedbacks: FeedbackEntry[];
+  prefs: UserPreferences | null;
+  transactions: UserTransaction[];
+  form: ProfileFormData;
+}
+
+const profileCache = new Map<string, ProfileCacheEntry>();
 
 export type SettingsTab = 'account' | 'persona' | 'scheduling' | 'preferences' | 'billing' | 'data';
 
@@ -157,12 +168,14 @@ export const Profile: React.FC<ProfileProps> = ({
   // Active settings tab
   const [activeTab, setActiveTab] = useState<SettingsTab>('account');
 
+  const cachedProfile = user?.uid ? profileCache.get(user.uid) : undefined;
+
   // Core Data
-  const [plants, setPlants] = useState<SavedPlant[]>([]);
-  const [feedbacks, setFeedbacks] = useState<FeedbackEntry[]>([]);
-  const [prefs, setPrefs] = useState<UserPreferences | null>(null);
-  const [transactions, setTransactions] = useState<UserTransaction[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [plants, setPlants] = useState<SavedPlant[]>(() => cachedProfile?.plants ?? []);
+  const [feedbacks, setFeedbacks] = useState<FeedbackEntry[]>(() => cachedProfile?.feedbacks ?? []);
+  const [prefs, setPrefs] = useState<UserPreferences | null>(() => cachedProfile?.prefs ?? null);
+  const [transactions, setTransactions] = useState<UserTransaction[]>(() => cachedProfile?.transactions ?? []);
+  const [loading, setLoading] = useState(() => Boolean(user?.uid && !cachedProfile));
   const [refreshingTx, setRefreshingTx] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [currentTimeStr, setCurrentTimeStr] = useState<string>('');
@@ -172,7 +185,7 @@ export const Profile: React.FC<ProfileProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Production Settings Form State (Mapped to Firestore `users/{userId}`)
-  const [formData, setFormData] = useState<ProfileFormData>({
+  const defaultForm: ProfileFormData = cachedProfile?.form ?? {
     displayName: '',
     bio: '',
     location: '',
@@ -181,17 +194,9 @@ export const Profile: React.FC<ProfileProps> = ({
     timezone: getDeviceTimezone(),
     preferredReminderTime: '09:00',
     photoURL: ''
-  });
-  const [initialFormData, setInitialFormData] = useState<ProfileFormData>({
-    displayName: '',
-    bio: '',
-    location: '',
-    expertise: 'intermediate',
-    gardeningStyle: 'Organic Substrates',
-    timezone: getDeviceTimezone(),
-    preferredReminderTime: '09:00',
-    photoURL: ''
-  });
+  };
+  const [formData, setFormData] = useState<ProfileFormData>(defaultForm);
+  const [initialFormData, setInitialFormData] = useState<ProfileFormData>(defaultForm);
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [isSavingForm, setIsSavingForm] = useState(false);
   const [formSuccessMsg, setFormSuccessMsg] = useState<string | null>(null);
@@ -274,7 +279,10 @@ export const Profile: React.FC<ProfileProps> = ({
   }, [user]);
 
   const loadProfileData = async () => {
-    setLoading(true);
+    const hasCache = Boolean(user?.uid && profileCache.has(user.uid));
+    if (!hasCache) {
+      setLoading(true);
+    }
     try {
       const [userProfileDoc, savedPlants, userFeedback, userPrefs, userTx] = await Promise.all([
         getUserProfile(user?.uid).catch(() => null),
@@ -310,6 +318,16 @@ export const Profile: React.FC<ProfileProps> = ({
         setPrefs(userPrefs);
         if (userPrefs.temperatureUnit) setTempUnit(userPrefs.temperatureUnit);
         if (typeof userPrefs.voiceAutoPlay === 'boolean') setVoiceAutoPlay(userPrefs.voiceAutoPlay);
+      }
+
+      if (user?.uid) {
+        profileCache.set(user.uid, {
+          plants: savedPlants || [],
+          feedbacks: userFeedback || [],
+          prefs: userPrefs,
+          transactions: userTx || [],
+          form: loadedForm
+        });
       }
     } catch (err) {
       console.error('Failed to load profile data:', err);
@@ -757,12 +775,7 @@ export const Profile: React.FC<ProfileProps> = ({
   }
 
   if (loading) {
-    return (
-      <div className="flex flex-col justify-center items-center py-24 text-[var(--primary)] space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin" />
-        <span className="text-xs font-mono tracking-wider text-[#5A6D57]">Loading Firestore Sanctuary Configuration...</span>
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   return (

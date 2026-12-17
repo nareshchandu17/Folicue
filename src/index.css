@@ -147,6 +147,27 @@
     border-radius: var(--radius-component);
   }
 
+  /* Subtle Skeleton Shimmer */
+  @keyframes skeletonShimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--surface-muted) 25%,
+      rgba(226, 254, 206, 0.45) 50%,
+      var(--surface-muted) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.6s ease-in-out infinite;
+  }
+
   /* Glass Card */
   .glass-card {
     background: rgba(254, 254, 254, 0.88);
