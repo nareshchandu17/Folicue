@@ -63,7 +63,7 @@ export async function serverGenerateSpeech(text: string): Promise<string> {
 
 export async function serverTranscribeAudio(base64Audio: string, mimeType: string = "audio/webm"): Promise<string> {
   const ai = getAIClient();
-  const model = "gemini-3.7-flash";
+  const model = "gemini-3-flash-preview";
   const prompt = `You are an accurate voice-to-text botanical audio transcriber. 
 Transcribe the user's spoken audio into clean, natural text.
 - Accurately capture botanical terminology, scientific plant names, common plant names, physiological symptoms, pests, and plant care questions (e.g., Monstera deliciosa, Sansevieria, root rot, yellow leaves, neem oil, nitrogen deficiency, watering frequency, repotting).
@@ -276,4 +276,116 @@ ${gardenContext || "No saved plants or local weather context provided yet."}`;
   }
 
   return chat.sendMessageStream({ message: parts });
+}
+
+export interface GuestHeroDemoReport {
+  isPlant: boolean;
+  imageSufficiency: 'sufficient' | 'partial' | 'insufficient';
+  sufficiencyNote: string;
+  commonName: string;
+  scientificName: string;
+  conditionTitle: string;
+  severity: 'Healthy' | 'Low' | 'Moderate' | 'High' | 'Critical' | 'Undetermined';
+  confidenceLabel: string;
+  healthScore: number;
+  mood: string;
+  indicators: {
+    hydration: string;
+    diseaseRisk: string;
+    stressLevel: string;
+  };
+  executiveSummary: string;
+  symptomsObserved: string[];
+  possibleCauses: string[];
+  treatmentSteps: string[];
+  wateringGuidance: string;
+  sunlightRequirements: string;
+  soilRecommendations: string;
+  preventionStrategies: string[];
+}
+
+export async function serverGuestHeroDemoScan(
+  base64Image: string,
+  mimeType: string = 'image/jpeg',
+  contextNotes?: string
+): Promise<GuestHeroDemoReport> {
+  const ai = getAIClient();
+  const model = 'gemini-3-flash-preview';
+  const notes = contextNotes?.trim();
+
+  const systemInstruction = `You are Folicue, a friendly and expert botanical pathologist. Analyze the uploaded plant photograph and return a clear, structured JSON diagnostic report.
+Never present predictions as laboratory certainty; use honest, evidence-based language ("consistent with", "suggests").
+If the image is not a plant or is too dark/blurry for a confident reading, set imageSufficiency to "insufficient" or "partial" and explain clearly in sufficiencyNote.
+If the plant appears healthy, state "Healthy Foliage — No Active Disease Detected" and give optimal ongoing care.
+Include a numeric biometric healthScore (0-100), a one-word mood (e.g. "Vibrant", "Thirsty", "Stressed", "Content"), and concise biometric indicators (hydration, diseaseRisk, stressLevel).
+
+Return ONLY valid JSON with these exact keys:
+{
+  "isPlant": boolean,
+  "imageSufficiency": "sufficient" | "partial" | "insufficient",
+  "sufficiencyNote": string,
+  "commonName": string,
+  "scientificName": string,
+  "conditionTitle": string,
+  "severity": "Healthy" | "Low" | "Moderate" | "High" | "Critical" | "Undetermined",
+  "confidenceLabel": string,
+  "healthScore": number,
+  "mood": string,
+  "indicators": {
+    "hydration": string,
+    "diseaseRisk": string,
+    "stressLevel": string
+  },
+  "executiveSummary": string,
+  "symptomsObserved": string[],
+  "possibleCauses": string[],
+  "treatmentSteps": string[],
+  "wateringGuidance": string,
+  "sunlightRequirements": string,
+  "soilRecommendations": string,
+  "preventionStrategies": string[]
+}`;
+
+  const promptText = notes
+    ? `Analyze this plant photo. User notes: "${notes}".`
+    : 'Analyze this plant photo for species, biometric health score, visible symptoms, potential diseases or pests, severity, and practical care guidance.';
+
+  const imagePart = {
+    inlineData: {
+      mimeType: mimeType || 'image/jpeg',
+      data: base64Image.split(',')[1] || base64Image,
+    },
+  };
+
+  let response: GenerateContentResponse;
+  try {
+    response = await ai.models.generateContent({
+      model,
+      contents: { parts: [imagePart, { text: promptText }] },
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+      },
+    });
+  } catch (primaryErr: any) {
+    console.warn('Guest scan primary model failed, retrying with gemini-2.5-flash:', primaryErr?.message);
+    response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: { parts: [imagePart, { text: promptText }] },
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+      },
+    });
+  }
+
+  const rawText = response.text?.trim();
+  if (!rawText) throw new Error('No response from AI');
+
+  const cleanJson = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  return JSON.parse(cleanJson) as GuestHeroDemoReport;
 }

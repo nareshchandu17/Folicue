@@ -70,7 +70,7 @@ function readScopedGarden(uid?: string): DashboardPlant[] {
 }
 
 export function useAppController() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, signOut } = useAuth();
   const [activeTab, setActiveTabState] = useState<NavigationTab>(() => getTabFromUrl());
   const [isNotFound, setIsNotFound] = useState<boolean>(() => isNotFoundRoute());
 
@@ -181,6 +181,14 @@ export function useAppController() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | 'verify-email'>('login');
+  const [isSignOutModalOpen, setIsSignOutModalOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  useEffect(() => {
+    const handleRequestSignOut = () => setIsSignOutModalOpen(true);
+    window.addEventListener('folicue_request_signout', handleRequestSignOut);
+    return () => window.removeEventListener('folicue_request_signout', handleRequestSignOut);
+  }, []);
 
   const openAuthModal = useCallback((mode: 'login' | 'signup' | 'verify-email' = 'login') => {
     setAuthModalMode(mode);
@@ -201,6 +209,28 @@ export function useAppController() {
   } = useAppState();
 
   const { toast, setToast, notify } = useNotifications();
+
+  const handleConfirmSignOut = useCallback(async () => {
+    setIsSigningOut(true);
+    try {
+      await signOut();
+      setIsSignOutModalOpen(false);
+      setActiveTab('home', true);
+      setToast({
+        title: 'Signed out',
+        body: 'You have been signed out of Folicue safely.',
+        type: 'success'
+      });
+    } catch (err: any) {
+      setToast({
+        title: 'Sign out failed',
+        body: err?.message || 'Could not sign out right now. Please try again.',
+        type: 'warning'
+      });
+    } finally {
+      setIsSigningOut(false);
+    }
+  }, [signOut, setActiveTab, setToast]);
   const {
     limit: scanLimit,
     remaining: remainingScans,
@@ -748,6 +778,10 @@ export function useAppController() {
     setIsAuthModalOpen,
     authModalMode,
     openAuthModal,
+    isSignOutModalOpen,
+    setIsSignOutModalOpen,
+    isSigningOut,
+    handleConfirmSignOut,
     selectedCity,
     weatherTemp,
     weatherHumidity,

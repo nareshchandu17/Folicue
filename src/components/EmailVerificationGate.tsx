@@ -192,7 +192,7 @@ export const EmailVerificationGate: React.FC<EmailVerificationGateProps> = ({
           </span>
           <button
             type="button"
-            onClick={() => signOut()}
+            onClick={() => window.dispatchEvent(new CustomEvent('folicue_request_signout'))}
             className="text-rose-700 hover:text-rose-700 font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />

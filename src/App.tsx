@@ -7,6 +7,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { Sidebar, NavigationTab } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { EmailVerificationBanner } from './components/EmailVerificationBanner';
+import { SignOutModal } from './components/SignOutModal';
 import { useAppController } from './hooks/useAppController';
 
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
@@ -73,6 +74,7 @@ export default function App() {
       <Suspense fallback={<PageFallback />}>
         <LandingPage onSignIn={() => c.openAuthModal('login')} />
         <AuthModal isOpen={c.isAuthModalOpen} onClose={() => c.setIsAuthModalOpen(false)} initialMode={c.authModalMode} />
+        <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
       </Suspense>
     );
   }
@@ -330,6 +332,14 @@ export default function App() {
         )}
         <NotificationList isOpen={c.isNotificationsOpen} onClose={() => c.setIsNotificationsOpen(false)} />
       </Suspense>
+
+      <SignOutModal
+        isOpen={c.isSignOutModalOpen}
+        userEmail={c.user?.email}
+        isSigningOut={c.isSigningOut}
+        onClose={() => c.setIsSignOutModalOpen(false)}
+        onConfirm={c.handleConfirmSignOut}
+      />
 
       <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
 

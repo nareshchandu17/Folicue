@@ -22,7 +22,8 @@ import {
   serverGenerateSpeech,
   serverTranscribeAudio,
   serverGenerateThreadTitle,
-  serverChatWithGardeningExpertStream
+  serverChatWithGardeningExpertStream,
+  serverGuestHeroDemoScan
 } from './src/server/geminiService';
 import { authenticateUser, type AuthenticatedUser } from './src/server/authMiddleware';
 import { rateLimitMutation } from './src/server/rateLimiter';
@@ -156,6 +157,56 @@ messaging.onBackgroundMessage((payload) => {
   // Community Security & Mutation API
   // ==========================================
   app.use('/api/community', communityRouter);
+
+  // ==========================================
+  // Public Guest Demo Endpoints (1 scan/IP/day)
+  // ==========================================
+  const guestScanRateLimiter = rateLimitMutation({
+    scope: 'guest-demo-scan',
+    maxRequests: 1,
+    windowMs: 24 * 60 * 60 * 1000,
+  });
+
+  const guestSpeechRateLimiter = rateLimitMutation({
+    scope: 'guest-demo-speech',
+    maxRequests: 3,
+    windowMs: 24 * 60 * 60 * 1000,
+  });
+
+  app.post('/api/guest/scan', guestScanRateLimiter, async (req, res) => {
+    try {
+      const { image, mimeType, contextNotes } = req.body || {};
+      if (typeof image !== 'string' || !image.trim()) {
+        return res.status(400).json({ error: 'Image data is required for analysis.' });
+      }
+      if (image.length > 6_000_000) {
+        return res.status(413).json({ error: 'Image payload is too large. Please upload a smaller photo.' });
+      }
+      const result = await serverGuestHeroDemoScan(
+        image,
+        typeof mimeType === 'string' ? mimeType : 'image/jpeg',
+        typeof contextNotes === 'string' ? contextNotes.slice(0, 500) : undefined
+      );
+      res.json(result);
+    } catch (err: any) {
+      console.error('Guest demo scan error:', err);
+      res.status(500).json({ error: err.message || 'Failed to analyze plant image.' });
+    }
+  });
+
+  app.post('/api/guest/speech', guestSpeechRateLimiter, async (req, res) => {
+    try {
+      const { text } = req.body || {};
+      if (typeof text !== 'string' || !text.trim()) {
+        return res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      }
+      const audio = await serverGenerateSpeech(text.trim().slice(0, 600));
+      res.json({ audio });
+    } catch (err: any) {
+      console.error('Guest demo speech error:', err);
+      res.status(500).json({ error: err.message || 'Failed to generate speech.' });
+    }
+  });
 
   // ==========================================
   // Server-Side Gemini Intelligence Endpoints

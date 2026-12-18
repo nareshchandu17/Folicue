@@ -383,7 +383,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    signOut();
+                    window.dispatchEvent(new CustomEvent('folicue_request_signout'));
                     setShowUserMenu(false);
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-rose-600 hover:bg-rose-50 rounded-lg text-left font-medium transition-colors cursor-pointer"

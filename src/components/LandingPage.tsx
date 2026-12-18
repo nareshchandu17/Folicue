@@ -773,8 +773,10 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
   const [isScanning, setIsScanning] = useState(false);
   const [scanPct, setScanPct] = useState(15);
   const [scanStage, setScanStage] = useState('Identifying botanical species...');
-  const [report, setReport] = useState(null);
+  const [report, setReport] = useState<any>(null);
   const [reportId, setReportId] = useState(104);
+  const [isAudioLoading, setIsAudioLoading] = useState(false);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [openReportAcc, setOpenReportAcc] = useState({
     treatment: true,
     symptoms: false,
@@ -795,6 +797,8 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
   const cameraInputRef = useRef(null);
   const scanIntervalRef = useRef(null);
   const reportActiveRef = useRef(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   /* -----------------------------------------------------------------------
    * NAVIGATION INDICATOR & SMOOTH SCROLL HELPERS
@@ -1274,104 +1278,151 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
     }, 250);
   };
 
+  const stopReportAudio = useCallback(() => {
+    if (audioSourceRef.current) {
+      try {
+        audioSourceRef.current.stop();
+      } catch {
+        // ignore
+      }
+      audioSourceRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsAudioPlaying(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopReportAudio();
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, [stopReportAudio]);
+
+  const handleToggleReportAudio = async () => {
+    if (isAudioPlaying) {
+      stopReportAudio();
+      return;
+    }
+    if (!report) return;
+
+    const score = typeof report.healthScore === 'number' ? report.healthScore : 88;
+    const summaryText = `${report.commonName || 'Your plant'}. Biometric health score ${score} percent. ${report.executiveSummary || ''}`.slice(0, 550);
+
+    setIsAudioLoading(true);
+    try {
+      const res = await fetch('/api/guest/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: summaryText }),
+      });
+
+      if (!res.ok) {
+        throw new Error('Speech proxy unavailable');
+      }
+
+      const data = await res.json();
+      const base64Audio = data?.audio;
+      if (!base64Audio) throw new Error('Empty audio payload');
+
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx({ sampleRate: 24000 });
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+
+      const binaryString = window.atob(base64Audio);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      const pcm16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) {
+        float32[i] = pcm16[i] / 32768.0;
+      }
+
+      const audioBuffer = ctx.createBuffer(1, float32.length, 24000);
+      audioBuffer.getChannelData(0).set(float32);
+
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(ctx.destination);
+      audioSourceRef.current = source;
+      setIsAudioPlaying(true);
+
+      source.onended = () => {
+        if (audioSourceRef.current === source) {
+          audioSourceRef.current = null;
+          setIsAudioPlaying(false);
+        }
+      };
+      source.start(0);
+    } catch {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(summaryText);
+        utterance.rate = 0.98;
+        utterance.onend = () => setIsAudioPlaying(false);
+        utterance.onerror = () => setIsAudioPlaying(false);
+        setIsAudioPlaying(true);
+        window.speechSynthesis.speak(utterance);
+      } else {
+        setAlertMessage('Audio playback is unavailable in this browser.');
+      }
+    } finally {
+      setIsAudioLoading(false);
+    }
+  };
+
   const handleAnalyze = async () => {
     if (!base64Image) {
       setAlertMessage('Please upload or choose a plant photo before clicking Analyze Plant.');
       return;
     }
+    stopReportAudio();
     setAlertMessage('');
     startScanUI();
 
-    const apiKey = ''; // Provided automatically at runtime
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
     const notes = contextNotes.trim();
 
-    const payload = {
-      systemInstruction: {
-        parts: [
-          {
-            text: `You are Folicue, a friendly and expert botanical pathologist. Analyze the uploaded plant photograph and return a clear, structured JSON diagnostic report.
-Never present predictions as laboratory certainty; use honest, evidence-based language ("consistent with", "suggests").
-If the image is not a plant or is too dark/blurry for a confident reading, set imageSufficiency to "insufficient" or "partial" and explain clearly in sufficiencyNote.
-If the plant appears healthy, state "Healthy Foliage — No Active Disease Detected" and give optimal ongoing care.`,
-          },
-        ],
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: notes
-                ? `Analyze this plant photo. User notes: "${notes}".`
-                : 'Analyze this plant photo for species, visible symptoms, potential diseases or pests, severity, and practical care guidance.',
-            },
-            { inlineData: { mimeType: imageMime, data: base64Image } },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            isPlant: { type: 'BOOLEAN' },
-            imageSufficiency: {
-              type: 'STRING',
-              enum: ['sufficient', 'partial', 'insufficient'],
-            },
-            sufficiencyNote: { type: 'STRING' },
-            commonName: { type: 'STRING' },
-            scientificName: { type: 'STRING' },
-            conditionTitle: { type: 'STRING' },
-            severity: {
-              type: 'STRING',
-              enum: ['Healthy', 'Low', 'Moderate', 'High', 'Critical', 'Undetermined'],
-            },
-            confidenceLabel: { type: 'STRING' },
-            executiveSummary: { type: 'STRING' },
-            symptomsObserved: { type: 'ARRAY', items: { type: 'STRING' } },
-            possibleCauses: { type: 'ARRAY', items: { type: 'STRING' } },
-            treatmentSteps: { type: 'ARRAY', items: { type: 'STRING' } },
-            wateringGuidance: { type: 'STRING' },
-            sunlightRequirements: { type: 'STRING' },
-            soilRecommendations: { type: 'STRING' },
-            preventionStrategies: { type: 'ARRAY', items: { type: 'STRING' } },
-          },
-          required: [
-            'isPlant',
-            'imageSufficiency',
-            'sufficiencyNote',
-            'commonName',
-            'scientificName',
-            'conditionTitle',
-            'severity',
-            'confidenceLabel',
-            'executiveSummary',
-            'symptomsObserved',
-            'possibleCauses',
-            'treatmentSteps',
-            'wateringGuidance',
-            'sunlightRequirements',
-            'soilRecommendations',
-            'preventionStrategies',
-          ],
-        },
-      },
-    };
-
     try {
-      const response = await fetchWithBackoff(apiUrl, {
+      const response = await fetch('/api/guest/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          image: base64Image,
+          mimeType: imageMime,
+          contextNotes: notes,
+        }),
       });
-      const data = await response.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error('Empty response');
-      const parsed = JSON.parse(text);
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 429) {
+        setAlertMessage(
+          'You have used your 1 free guest scan for today. Sign up or sign in to unlock 5 free monthly scans and save your garden.'
+        );
+        setSignInMode('signup');
+        setSignInOpen(true);
+        return;
+      }
+
+      if (response.status === 404) {
+        throw new Error('Guest scan service is not active yet. Please restart your local server and refresh.');
+      }
+
+      if (!response.ok) {
+        throw new Error(data?.error || 'Guest analysis failed');
+      }
+
       setReportId(Math.floor(100 + Math.random() * 899));
-      setReport(parsed);
+      setReport(data);
       setOpenReportAcc({ treatment: true, symptoms: false, prevention: false });
 
       if (window.innerWidth < 1024 && reportActiveRef.current) {
@@ -1379,9 +1430,11 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
           reportActiveRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 120);
       }
-    } catch {
+    } catch (err: any) {
       setAlertMessage(
-        'We could not complete the analysis right now. Please try again or upload a clearer daylight photo.'
+        err?.message && err.message !== 'Guest analysis failed'
+          ? err.message
+          : 'We could not complete the analysis right now. Please try again or upload a clearer daylight photo.'
       );
     } finally {
       stopScanUI();
@@ -2475,13 +2528,29 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                         Confidence: {report.confidenceLabel || 'Moderate'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="bg-[#F5F9F9] border border-[#E8EFEC] hover:border-[#2C4718]/40 text-[#202B26] px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-colors"
-                    >
-                      Print Dossier
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleToggleReportAudio}
+                        disabled={isAudioLoading}
+                        className="bg-[#E2FECE] border border-[#2C4718]/20 hover:border-[#2C4718]/45 text-[#2C4718] px-4 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors inline-flex items-center gap-1.5 disabled:opacity-60"
+                      >
+                        <span>
+                          {isAudioLoading
+                            ? 'Generating Voice...'
+                            : isAudioPlaying
+                              ? 'Stop Audio'
+                              : 'Listen to Sage'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="bg-[#F5F9F9] border border-[#E8EFEC] hover:border-[#2C4718]/40 text-[#202B26] px-4 py-1.5 rounded-full text-[12.5px] font-medium transition-colors"
+                      >
+                        Print Dossier
+                      </button>
+                    </div>
                   </div>
 
                   {/* Photo Clarity Notice */}
@@ -2524,6 +2593,42 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                   <p className="report-block text-[14.5px] text-[#202B26]/80 leading-[1.7] bg-[#EBF7F6] rounded-[18px] p-4 border border-[#E8EFEC]">
                     {report.executiveSummary}
                   </p>
+
+                  {/* Biometric Health Score & Indicators */}
+                  <div className="report-block bg-[#F5F9F9] border border-[#E8EFEC] rounded-[18px] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5E52]">
+                          Biometric Health Score
+                        </span>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="font-display text-[28px] leading-none text-[#202B26]">
+                            {typeof report.healthScore === 'number' ? report.healthScore : 88}%
+                          </span>
+                          <span className="text-[12.5px] font-semibold text-[#2C4718]">
+                            · {report.mood || 'Observant'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2 justify-end text-[11.5px]">
+                        <span className="px-2.5 py-1 rounded-full bg-[#FEFEFE] border border-[#E8EFEC] text-[#202B26]">
+                          Hydration: <strong>{report.indicators?.hydration || 'Balanced'}</strong>
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#FEFEFE] border border-[#E8EFEC] text-[#202B26]">
+                          Risk: <strong>{report.indicators?.diseaseRisk || report.severity || 'Low'}</strong>
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#FEFEFE] border border-[#E8EFEC] text-[#202B26]">
+                          Stress: <strong>{report.indicators?.stressLevel || 'Minimal'}</strong>
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-2 w-full bg-[#E8EFEC] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#2C4718] rounded-full transition-all duration-700"
+                        style={{ width: `${Math.max(5, Math.min(100, typeof report.healthScore === 'number' ? report.healthScore : 88))}%` }}
+                      />
+                    </div>
+                  </div>
 
                   {/* Care Pillars Mini Grid */}
                   <div className="report-block grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2709,6 +2814,27 @@ If the plant appears healthy, state "Healthy Foliage — No Active Disease Detec
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  <div className="report-block rounded-[18px] bg-[#E2FECE]/55 border border-[#2C4718]/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[13.5px] font-semibold text-[#202B26]">
+                        Save this plant dossier &amp; unlock 5 free monthly scans
+                      </div>
+                      <p className="text-[12px] text-[#4B5E52] mt-0.5">
+                        Create a free account to track plant health over time and set watering reminders.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSignInMode('signup');
+                        setSignInOpen(true);
+                      }}
+                      className="px-4 py-2 rounded-full bg-[#2C4718] hover:bg-[#213712] text-[#FEFEFE] text-[12.5px] font-semibold transition-colors shrink-0"
+                    >
+                      Save to My Plants
+                    </button>
                   </div>
 
                   <p className="report-block text-[11.5px] text-[#4B5E52] pt-2 border-t border-[#E8EFEC]">

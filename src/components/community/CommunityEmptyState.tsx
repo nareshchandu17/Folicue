@@ -28,7 +28,7 @@ export const CommunityEmptyState: React.FC<CommunityEmptyStateProps> = ({
         <Icon className="w-6 h-6" aria-hidden="true" />
       </div>
       <div className="space-y-1.5 max-w-md mx-auto">
-        <h3 className="text-base font-bold text-[var(--text-primary)]">{title}</h3>
+        <h3 className="text-base font-bold text-[#202B26]">{title}</h3>
         <p className="text-sm text-[#425449] leading-relaxed">{description}</p>
       </div>
       {(primaryAction || secondaryAction) && (
@@ -37,7 +37,7 @@ export const CommunityEmptyState: React.FC<CommunityEmptyStateProps> = ({
             <button
               type="button"
               onClick={primaryAction.onClick}
-              className="px-5 py-2.5 rounded-xl bg-[var(--primary)] hover:bg-[#213712] text-[var(--surface)] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
+              className="px-5 py-2.5 rounded-xl bg-[#2C4718] hover:bg-[#213712] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C4718] focus-visible:ring-offset-2"
             >
               {primaryAction.label}
             </button>

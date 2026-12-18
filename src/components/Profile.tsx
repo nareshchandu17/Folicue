@@ -850,7 +850,7 @@ export const Profile: React.FC<ProfileProps> = ({
             </div>
 
             <button
-              onClick={signOut}
+              onClick={() => window.dispatchEvent(new CustomEvent('folicue_request_signout'))}
               className="flex items-center gap-2 px-4 py-2.5 bg-[var(--surface-muted)] hover:bg-rose-50 text-[#425449] hover:text-rose-700 border border-[var(--border)] hover:border-rose-200 rounded-xl transition-all font-semibold text-xs shadow-sm cursor-pointer"
             >
               <LogOut className="w-4 h-4" />

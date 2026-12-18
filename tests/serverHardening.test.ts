@@ -77,4 +77,22 @@ describe('Server Production Hardening', () => {
     const body = await res.json();
     expect(body.error).toBe('Invalid JSON payload');
   });
+
+  it('allows guest /api/guest/scan without auth and enforces 1 scan/IP/day rate limit', async () => {
+    const first = await fetch(`${baseUrl}/api/guest/scan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    // Missing image returns 400 (not 401), confirming public guest access
+    expect(first.status).toBe(400);
+
+    const second = await fetch(`${baseUrl}/api/guest/scan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: 'dGVzdA==' }),
+    });
+    expect(second.status).toBe(429);
+    expect(second.headers.get('retry-after')).toBeTruthy();
+  });
 });
