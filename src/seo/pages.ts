@@ -26,51 +26,75 @@ export const PAGES: Record<string, PageSeoEntry> = {
     description: 'Spot problems early. Grow healthier plants.',
   },
   '/identify': {
-    title: 'Plant Scanner – Folicue',
+    title: 'Folicue – Plant Scanner',
     description: 'Snap a photo to identify any houseplant, herb, or garden plant in seconds with Folicue AI.',
   },
   '/diagnose': {
-    title: 'Disease Check – Folicue',
+    title: 'Folicue – Disease Check',
     description: 'Upload a leaf photo to spot pests, rot, or nutrient issues early and get a clear recovery plan.',
   },
   '/garden': {
-    title: 'My Plants – Folicue',
+    title: 'Folicue – My Plants',
     description: 'View all your saved houseplants, track leaf health over time, and organize your garden.',
   },
   '/calendar': {
-    title: 'Care Planner – Folicue',
+    title: 'Folicue – Care Planner',
     description: 'Plan watering, misting, pruning, and feeding tasks with 1-click Google Calendar sync.',
   },
   '/reminders': {
-    title: 'Care Reminders – Folicue',
+    title: 'Folicue – Care Reminders',
     description: 'Set custom watering and misting reminders tailored to your plants and local timezone.',
   },
   '/chat': {
-    title: 'Ask Sage – Folicue',
+    title: 'Folicue – Ask Sage',
     description: 'Chat with Sage, your friendly Folicue plant care helper, with context from your saved plants.',
   },
   '/guide': {
-    title: 'Plant Care Guide – Folicue',
+    title: 'Folicue – Plant Care Guide',
     description: 'Browse light, water, soil, and humidity guides for popular indoor and outdoor plants.',
   },
   '/community': {
-    title: 'Community – Folicue',
+    title: 'Folicue – Community',
     description: 'Ask plant care questions, share recovery wins, and browse tips from fellow plant owners.',
   },
   '/shop': {
-    title: 'Plant Care Shop – Folicue',
+    title: 'Folicue – Plant Care Shop',
     description: 'Explore curated organic fertilizers, moisture meters, pruners, and breathable pots.',
   },
   '/profile': {
-    title: 'Profile & Settings – Folicue',
+    title: 'Folicue – Profile & Settings',
     description: 'Manage your Folicue account, care preferences, notifications, and billing receipts.',
   },
   '/pricing': {
-    title: 'Pricing – Folicue',
+    title: 'Folicue – Pricing',
     description: 'Start free with Seed, upgrade to Grower for ₹199/month, or run your plant shop with Nursery.',
   },
+  '/privacy': {
+    title: 'Folicue – Privacy Policy',
+    description: 'Learn how Folicue collects, stores, processes, and deletes your plant care and account data.',
+  },
+  '/terms': {
+    title: 'Folicue – Terms & Conditions',
+    description: 'Read Folicue’s terms of service, community guidelines, content ownership, and AI guidance disclaimers.',
+  },
+  '/refund-policy': {
+    title: 'Folicue – Refund & Cancellation Policy',
+    description: 'Understand 1-click subscription cancellation, refund eligibility, and Razorpay payout timelines.',
+  },
+  '/cookie-policy': {
+    title: 'Folicue – Cookie & Storage Policy',
+    description: 'See exactly what browser storage Folicue uses for sign-in sessions and optional analytics.',
+  },
+  '/community-guidelines': {
+    title: 'Folicue – Community Guidelines',
+    description: 'Read Folicue Community Sanctuary rules, reporting, moderation, and content removal policies.',
+  },
+  '/about': {
+    title: 'Folicue – Contact Us & Licenses',
+    description: 'Contact Folicue support or grievance redressal and review open-source font and icon licenses.',
+  },
   '/404': {
-    title: 'Page Not Found – Folicue',
+    title: 'Folicue – Page Not Found',
     description: 'The page you were looking for could not be found. Return to your Folicue garden.',
   },
 };

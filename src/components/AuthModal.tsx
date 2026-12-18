@@ -52,6 +52,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
 
   // Verification resend cooldown state
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -147,10 +149,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setError('Password must be at least 6 characters.');
       return;
     }
+    if (!acceptedTerms) {
+      setError('Please accept the Terms & Conditions and Privacy Policy to create an account.');
+      return;
+    }
 
     setLoading(true);
     try {
       await signUpWithEmail(email, password, displayName);
+      if (marketingOptIn) {
+        void fetch('/api/newsletter/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        }).catch(() => {});
+      }
       setMode('verify-email');
       setResendCooldown(60);
       setSuccessMsg('Account created! A verification link has been sent to your email.');
@@ -635,6 +648,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {mode === 'signup' && (
+                    <div className="space-y-2.5 pt-1 text-[11.5px] text-[var(--text-secondary)]">
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => setAcceptedTerms(e.target.checked)}
+                          className="mt-0.5 rounded border-[var(--border)] accent-[var(--primary)]"
+                          required
+                        />
+                        <span>
+                          I agree to Folicue&rsquo;s{' '}
+                          <a href="/terms" target="_blank" rel="noreferrer" className="underline text-[var(--primary)] font-semibold">
+                            Terms &amp; Conditions
+                          </a>{' '}
+                          and acknowledge the{' '}
+                          <a href="/privacy" target="_blank" rel="noreferrer" className="underline text-[var(--primary)] font-semibold">
+                            Privacy Policy
+                          </a>
+                          .
+                        </span>
+                      </label>
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={marketingOptIn}
+                          onChange={(e) => setMarketingOptIn(e.target.checked)}
+                          className="mt-0.5 rounded border-[var(--border)] accent-[var(--primary)]"
+                        />
+                        <span>
+                          Send me optional monthly seasonal plant care notes (you can unsubscribe anytime).
+                        </span>
+                      </label>
+                    </div>
+                  )}
 
                   <button
                     type="submit"

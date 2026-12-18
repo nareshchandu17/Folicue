@@ -25,7 +25,13 @@ const VALID_TABS: readonly NavigationTab[] = [
   'reminders',
   'shop',
   'profile',
-  'pricing'
+  'pricing',
+  'privacy',
+  'terms',
+  'refund-policy',
+  'cookie-policy',
+  'community-guidelines',
+  'about'
 ] as const;
 
 export function isNotFoundRoute(): boolean {

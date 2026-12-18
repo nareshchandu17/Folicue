@@ -15,7 +15,23 @@ const TAB_TO_PATH: Record<NavigationTab, string> = {
   shop: '/shop',
   profile: '/profile',
   pricing: '/pricing',
+  privacy: '/privacy',
+  terms: '/terms',
+  'refund-policy': '/refund-policy',
+  'cookie-policy': '/cookie-policy',
+  'community-guidelines': '/community-guidelines',
+  about: '/about',
 };
+
+const PUBLIC_TABS = new Set<NavigationTab>([
+  'pricing',
+  'privacy',
+  'terms',
+  'refund-policy',
+  'cookie-policy',
+  'community-guidelines',
+  'about',
+]);
 
 function upsertMetaTag(attr: 'name' | 'property', key: string, content: string): void {
   let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
@@ -51,7 +67,7 @@ export function useDocumentMeta(options: {
     let path: string;
     if (isNotFound) {
       path = '/404';
-    } else if (!isAuthenticated && activeTab !== 'pricing') {
+    } else if (!isAuthenticated && !PUBLIC_TABS.has(activeTab)) {
       path = '/';
     } else {
       path = TAB_TO_PATH[activeTab] || '/';
@@ -62,7 +78,7 @@ export function useDocumentMeta(options: {
     let description = baseEntry.description;
 
     if (!isNotFound && isAuthenticated && activeTab === 'home' && activePlantName) {
-      title = `${activePlantName} – Folicue`;
+      title = `Folicue – ${activePlantName}`;
       description = `View health score, watering tips, and local weather guidance for ${activePlantName} on Folicue.`;
     }
 

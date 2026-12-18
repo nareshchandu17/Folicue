@@ -17,84 +17,85 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   weatherHumidity
 }) => {
   const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [loading, setLoading] = useState(!selectedCity);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let mounted = true;
-
     if (selectedCity) {
       const preset = POPULAR_CITY_WEATHER[selectedCity];
       setWeather({
         city: selectedCity,
         temp: weatherTemp ?? preset?.temp ?? 29,
         humidity: weatherHumidity ?? preset?.humidity ?? 73,
-        condition: preset?.condition ?? 'Ambient Microclimate',
+        condition: preset?.condition ?? 'Local Weather',
         icon: preset?.icon ?? '02d'
       });
       setError(null);
       setLoading(false);
+    }
+  }, [selectedCity, weatherTemp, weatherHumidity]);
+
+  const handleRequestLocationWeather = () => {
+    if (!navigator.geolocation) {
+      setError('Location is not supported by this browser.');
       return;
     }
-
-    const fetchWeather = async () => {
-      if (!navigator.geolocation) {
-        setError('Geolocation not supported');
-        setLoading(false);
-        return;
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          try {
-            const { latitude, longitude } = position.coords;
-            const data = await getCurrentWeather(latitude, longitude);
-            if (mounted) {
-              setWeather(data);
-              setLoading(false);
-            }
-          } catch (err) {
-            if (mounted) {
-              setError(err instanceof Error ? err.message : 'Weather sync failed');
-              setLoading(false);
-            }
-          }
-        },
-        (err) => {
-          if (mounted) {
-            setError('Location access denied. Please enable location for weather-based advice.');
-            setLoading(false);
-          }
+    setLoading(true);
+    setError(null);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const data = await getCurrentWeather(latitude, longitude);
+          setWeather(data);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Weather sync failed');
+        } finally {
+          setLoading(false);
         }
-      );
-    };
-
-    fetchWeather();
-
-    return () => {
-      mounted = false;
-    };
-  }, [selectedCity, weatherTemp, weatherHumidity]);
+      },
+      () => {
+        setError('Location access denied. Please choose a city from the top bar instead.');
+        setLoading(false);
+      }
+    );
+  };
 
   if (loading) {
     return (
-      <div className="glass-card p-6 flex flex-col items-center justify-center gap-3 border-blue-500/10 min-h-[160px]">
-        <RefreshCw className="w-6 h-6 text-sky-700 animate-spin" />
-        <span className="text-[10px] uppercase tracking-widest text-muted font-bold">Syncing Local Atmosphere...</span>
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 flex flex-col items-center justify-center gap-3 min-h-[160px]">
+        <RefreshCw className="w-6 h-6 text-[var(--primary)] animate-spin" aria-hidden="true" />
+        <span className="text-[11px] uppercase tracking-widest text-[var(--text-secondary)] font-semibold">Loading local weather...</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="glass-card p-6 flex flex-col items-center justify-center gap-3 border-red-500/10 min-h-[160px]">
-        <AlertCircle className="w-6 h-6 text-rose-700" />
-        <span className="text-xs text-secondary text-center font-ui">{error}</span>
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 flex flex-col items-center justify-center gap-3 min-h-[160px]">
+        <AlertCircle className="w-6 h-6 text-rose-700" aria-hidden="true" />
+        <span className="text-xs text-[var(--text-secondary)] text-center font-ui">{error}</span>
       </div>
     );
   }
 
-  if (!weather) return null;
+  if (!weather) {
+    return (
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 flex flex-col items-center justify-center gap-3 min-h-[160px] text-center">
+        <MapPin className="w-5 h-5 text-[var(--primary)]" aria-hidden="true" />
+        <p className="text-xs text-[var(--text-secondary)] font-ui">
+          Share your location only if you want live local weather care tips for {plantName}.
+        </p>
+        <button
+          type="button"
+          onClick={handleRequestLocationWeather}
+          className="px-4 py-2 rounded-full bg-[var(--primary)] text-[var(--surface)] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          Use My Location
+        </button>
+      </div>
+    );
+  }
 
   const advice = getWateringAdvice(weather, plantName);
 

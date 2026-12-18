@@ -233,10 +233,10 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
               </button>
             </div>
 
-            {/* Compression Engine Badge */}
+            {/* Compression Engine & Privacy Note */}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-ui text-[var(--text-secondary)]">
               <Zap className="w-3 h-3 text-[var(--primary)]" />
-              <span>Auto-optimized for fast plant analysis</span>
+              <span>Resized locally &amp; analyzed securely for care guidance (not a guaranteed diagnosis)</span>
             </div>
 
             {compressError && (

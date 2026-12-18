@@ -1125,8 +1125,8 @@ export const ChatBot: React.FC<ChatBotProps> = ({
               </Tooltip>
             </div>
 
-            <div className="flex items-center justify-between px-2 text-[11px] text-[var(--text-secondary)]">
-              <span>Sage checks your garden & local weather before replying.</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-[var(--text-secondary)]">
+              <span>AI guidance only (not a guaranteed diagnosis). Uploaded photos are processed securely for your reply.</span>
               <span className="tabular-nums font-medium">
                 {rateLimitResetSec > 0
                   ? `Rate limit · Wait ${rateLimitResetSec}s`

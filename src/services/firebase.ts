@@ -12,7 +12,7 @@ import {
   connectAuthEmulator,
   User
 } from 'firebase/auth';
-import { getFirestore, collection, addDoc, serverTimestamp, getDocs, query, where, deleteDoc, doc, Timestamp, orderBy, setDoc, getDoc, updateDoc, increment, writeBatch, connectFirestoreEmulator } from 'firebase/firestore';
+import { initializeFirestore, getFirestore, collection, addDoc, serverTimestamp, getDocs, query, where, deleteDoc, doc, Timestamp, orderBy, setDoc, getDoc, updateDoc, increment, writeBatch, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 import rawFirebaseConfig from '../../firebase-applet-config.json';
@@ -29,9 +29,19 @@ const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig);
 const firestoreDbId = (import.meta as any).env?.VITE_FIRESTORE_DATABASE_ID || (rawFirebaseConfig as any).firestoreDatabaseId;
-export const db = firestoreDbId 
-  ? getFirestore(app, firestoreDbId)
-  : getFirestore(app);
+
+function createFirestoreInstance() {
+  try {
+    return firestoreDbId
+      ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, firestoreDbId)
+      : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  } catch {
+    // Fallback to existing instance during Vite HMR
+    return firestoreDbId ? getFirestore(app, firestoreDbId) : getFirestore(app);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const storage = getStorage(app);

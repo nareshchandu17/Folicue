@@ -720,7 +720,18 @@ function LiquidSignInButton({
  * MAIN APPLICATION COMPONENT
  * ========================================================================= */
 
-export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
+export default function LandingPage(props: {
+  onSignIn?: () => void;
+  onNavigateLegal?: (page: 'privacy' | 'terms' | 'refund-policy' | 'cookie-policy' | 'community-guidelines' | 'about') => void;
+  onOpenCookieSettings?: () => void;
+} = {}) {
+  const { onNavigateLegal, onOpenCookieSettings } = props;
+  const goToLegal = (e: React.MouseEvent<HTMLAnchorElement>, page: 'privacy' | 'terms' | 'refund-policy' | 'cookie-policy' | 'community-guidelines' | 'about') => {
+    if (onNavigateLegal) {
+      e.preventDefault();
+      onNavigateLegal(page);
+    }
+  };
   // Navigation & Scroll State
   const [isScrolled, setIsScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -3542,34 +3553,67 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                     {newsletterError}
                   </p>
                 )}
+                <p className="text-[11px] text-[#4B5E52] leading-relaxed">
+                  Informational guidance only — verify pet toxicity or critical plant issues with a specialist.
+                </p>
               </div>
             </div>
 
             {/* Middle Utility Bar */}
-            <div className="py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#4B5E52]">
-              <span>&copy; 2026 Folicue Botanical Intelligence. All rights reserved.</span>
-              <div className="flex items-center gap-6">
+            <div className="py-7 flex flex-col md:flex-row items-center justify-between gap-4 text-[13px] text-[#4B5E52]">
+              <span>&copy; 2026 Folicue Botanical Technologies &middot; Operated by Chandu Naresh &middot; support@folicue.com</span>
+              <div className="flex flex-wrap items-center justify-center gap-5">
                 <a
-                  href="#hero"
-                  onClick={(e) => scrollToSection(e, 'hero')}
+                  href="/privacy"
+                  onClick={(e) => goToLegal(e, 'privacy')}
                   className="footer-link hover:text-[#2C4718] transition-colors"
                 >
-                  Privacy
+                  Privacy Policy
                 </a>
                 <a
-                  href="#hero"
-                  onClick={(e) => scrollToSection(e, 'hero')}
+                  href="/terms"
+                  onClick={(e) => goToLegal(e, 'terms')}
                   className="footer-link hover:text-[#2C4718] transition-colors"
                 >
-                  Terms
+                  Terms &amp; Conditions
                 </a>
                 <a
-                  href="#diagnose"
-                  onClick={(e) => scrollToSection(e, 'diagnose')}
+                  href="/refund-policy"
+                  onClick={(e) => goToLegal(e, 'refund-policy')}
                   className="footer-link hover:text-[#2C4718] transition-colors"
                 >
-                  Live Studio
+                  Refund &amp; Cancellation Policy
                 </a>
+                <a
+                  href="/cookie-policy"
+                  onClick={(e) => goToLegal(e, 'cookie-policy')}
+                  className="footer-link hover:text-[#2C4718] transition-colors"
+                >
+                  Cookie Policy
+                </a>
+                <a
+                  href="/community-guidelines"
+                  onClick={(e) => goToLegal(e, 'community-guidelines')}
+                  className="footer-link hover:text-[#2C4718] transition-colors"
+                >
+                  Community Guidelines
+                </a>
+                <a
+                  href="/about"
+                  onClick={(e) => goToLegal(e, 'about')}
+                  className="footer-link hover:text-[#2C4718] transition-colors"
+                >
+                  Contact Us
+                </a>
+                {onOpenCookieSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenCookieSettings}
+                    className="footer-link hover:text-[#2C4718] transition-colors cursor-pointer"
+                  >
+                    Cookie Settings
+                  </button>
+                )}
                 <MagneticControl
                   as="a"
                   href="#hero"

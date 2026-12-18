@@ -39,9 +39,9 @@ const PLAIN_GUIDELINES = [
       'Do not share personal contact details, private addresses, or another person’s private information.',
   },
   {
-    title: '7. Report inappropriate content responsibly',
+    title: '7. Report inappropriate content & request removal',
     description:
-      'If you see spam, harassment, or harmful advice, use the Report button so moderators can review it.',
+      'If you see spam, harassment, or harmful advice, use the Report button so moderators can review it. For urgent privacy or copyright removal requests, email grievance@folicue.com.',
   },
 ];
 

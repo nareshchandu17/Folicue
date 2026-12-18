@@ -22,21 +22,21 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
     {
       id: 'identify',
       title: "Discover Your Green",
-      subtitle: "Instantly identify any plant, flower, or tree with unparalleled accuracy using our AI vision model.",
+      subtitle: "Snap a photo to get helpful AI plant identification and care notes. Always double-check critical or toxicity questions.",
       icon: <Leaf className="w-12 h-12 text-teal-700" />,
       glow: "shadow-[0_0_80px_rgba(45,212,191,0.3)] border-teal-500/20"
     },
     {
       id: 'diagnose',
-      title: "Expert Diagnostics",
-      subtitle: "Upload a photo of a sick leaf to get instant disease diagnosis and tailored treatment plans.",
+      title: "Plant Health Checks",
+      subtitle: "Upload a photo of an affected leaf to get practical health check guidance and recovery suggestions.",
       icon: <Activity className="w-12 h-12 text-amber-700" />,
       glow: "shadow-[0_0_80px_rgba(251,191,36,0.3)] border-amber-500/20"
     },
     {
       id: 'chat-garden',
       title: "Nurture & Grow",
-      subtitle: "Chat with Sage, your AI botanical expert, and log your plant care history in My Garden.",
+      subtitle: "Chat with Sage, your Folicue plant care helper, and log your plant care history in My Plants.",
       icon: <Sprout className="w-12 h-12 text-primary" />,
       glow: "shadow-[0_0_80px_rgba(240,253,244,0.3)] border-[var(--border)]"
     },

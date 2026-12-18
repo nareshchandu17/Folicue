@@ -10,6 +10,8 @@ import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import { SignOutModal } from './components/SignOutModal';
 import { useAppController } from './hooks/useAppController';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
+import { CookieConsentBanner, useCookieConsent } from './components/CookieConsentBanner';
+import type { LegalPageId } from './components/LegalPages';
 
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
 const IdentifyPlantView = lazy(() => import('./components/IdentifyPlantView').then(m => ({ default: m.IdentifyPlantView })));
@@ -31,6 +33,9 @@ const NotificationList = lazy(() => import('./components/NotificationList').then
 const Onboarding = lazy(() => import('./components/Onboarding').then(m => ({ default: m.Onboarding })));
 const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
 const NotFoundPage = lazy(() => import('./components/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
+const LegalPages = lazy(() => import('./components/LegalPages').then(m => ({ default: m.LegalPages })));
+
+const LEGAL_TABS = new Set<LegalPageId>(['privacy', 'terms', 'refund-policy', 'cookie-policy', 'community-guidelines', 'about']);
 
 function PageFallback() {
   return <PageSkeleton />;
@@ -38,6 +43,7 @@ function PageFallback() {
 
 export default function App() {
   const c = useAppController();
+  const { consent, isBannerOpen, updateConsent, reopenBanner } = useCookieConsent();
 
   useDocumentMeta({
     activeTab: c.activeTab,
@@ -77,12 +83,70 @@ export default function App() {
     );
   }
 
-  if (!c.user) {
+  if (LEGAL_TABS.has(c.activeTab as LegalPageId)) {
     return (
       <Suspense fallback={<PageFallback />}>
-        <LandingPage onSignIn={() => c.openAuthModal('login')} />
-        <AuthModal isOpen={c.isAuthModalOpen} onClose={() => c.setIsAuthModalOpen(false)} initialMode={c.authModalMode} />
+        <LegalPages
+          page={c.activeTab as LegalPageId}
+          onSelectPage={(page) => c.setActiveTab(page)}
+          onBack={() => c.setActiveTab('home')}
+          onOpenCookieSettings={reopenBanner}
+          onOpenDataDeletion={
+            c.user
+              ? () => c.setActiveTab('profile')
+              : () => c.openAuthModal('login')
+          }
+        />
+        <CookieConsentBanner
+          isOpen={isBannerOpen}
+          onAcceptAll={() => updateConsent('all')}
+          onEssentialOnly={() => updateConsent('essential')}
+          onOpenPolicy={() => c.setActiveTab('cookie-policy')}
+        />
         <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
+        {consent === 'all' && <Analytics />}
+      </Suspense>
+    );
+  }
+
+  if (!c.user) {
+    if (c.activeTab === 'pricing') {
+      return (
+        <Suspense fallback={<PageFallback />}>
+          <PricingPage
+            onOpenAuthModal={() => c.openAuthModal('login')}
+            onNavigateToProfile={() => c.openAuthModal('login')}
+            onBack={() => c.setActiveTab('home')}
+          />
+          <AuthModal isOpen={c.isAuthModalOpen} onClose={() => c.setIsAuthModalOpen(false)} initialMode={c.authModalMode} />
+          <CookieConsentBanner
+            isOpen={isBannerOpen}
+            onAcceptAll={() => updateConsent('all')}
+            onEssentialOnly={() => updateConsent('essential')}
+            onOpenPolicy={() => c.setActiveTab('cookie-policy')}
+          />
+          <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
+          {consent === 'all' && <Analytics />}
+        </Suspense>
+      );
+    }
+
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LandingPage
+          onSignIn={() => c.openAuthModal('login')}
+          onNavigateLegal={(page) => c.setActiveTab(page)}
+          onOpenCookieSettings={reopenBanner}
+        />
+        <AuthModal isOpen={c.isAuthModalOpen} onClose={() => c.setIsAuthModalOpen(false)} initialMode={c.authModalMode} />
+        <CookieConsentBanner
+          isOpen={isBannerOpen}
+          onAcceptAll={() => updateConsent('all')}
+          onEssentialOnly={() => updateConsent('essential')}
+          onOpenPolicy={() => c.setActiveTab('cookie-policy')}
+        />
+        <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
+        {consent === 'all' && <Analytics />}
       </Suspense>
     );
   }
@@ -102,6 +166,12 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen bg-[var(--background)] text-[var(--text-primary)] font-ui flex flex-row overflow-hidden selection:bg-[var(--primary-soft)] selection:text-[var(--primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-full focus:bg-[var(--primary)] focus:text-[var(--surface)] focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       <Suspense fallback={null}>
         <AnimatePresence>
           {c.showOnboarding && (
@@ -158,7 +228,7 @@ export default function App() {
 
         <EmailVerificationBanner onOpenVerificationModal={() => c.openAuthModal('verify-email')} />
 
-        <main className={c.activeTab === 'chat' ? 'flex-1 p-2 md:p-3 overflow-hidden' : 'flex-1 p-2 md:p-4 pb-20'}>
+        <main id="main-content" tabIndex={-1} className={c.activeTab === 'chat' ? 'flex-1 p-2 md:p-3 overflow-hidden focus:outline-none' : 'flex-1 p-2 md:p-4 pb-20 focus:outline-none'}>
           <Suspense fallback={<PageFallback />}>
             <AnimatePresence mode="wait">
               {c.activeTab === 'home' && (
@@ -349,9 +419,16 @@ export default function App() {
         onConfirm={c.handleConfirmSignOut}
       />
 
+      <CookieConsentBanner
+        isOpen={isBannerOpen}
+        onAcceptAll={() => updateConsent('all')}
+        onEssentialOnly={() => updateConsent('essential')}
+        onOpenPolicy={() => c.setActiveTab('cookie-policy')}
+      />
+
       <Toast toast={c.toast} onDismiss={() => c.setToast(null)} />
 
-      <Analytics />
+      {consent === 'all' && <Analytics />}
     </div>
   );
 }

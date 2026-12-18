@@ -96,6 +96,32 @@ describe('Server Production Hardening', () => {
     expect(second.status).toBe(429);
     expect(second.headers.get('retry-after')).toBeTruthy();
   });
+
+  it('requires authentication on POST /api/account/delete', async () => {
+    const res = await fetch(`${baseUrl}/api/account/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('handles promotional email unsubscribe via POST and GET', async () => {
+    const postRes = await fetch(`${baseUrl}/api/newsletter/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'grower@example.com' }),
+    });
+    expect(postRes.status).toBe(200);
+    const body = await postRes.json();
+    expect(body.success).toBe(true);
+    expect(body.message).toContain('unsubscribed');
+
+    const getRes = await fetch(`${baseUrl}/api/newsletter/unsubscribe?email=grower@example.com`);
+    expect(getRes.status).toBe(200);
+    const html = await getRes.text();
+    expect(html).toContain('Unsubscribed');
+    expect(html).toContain('grower@example.com');
+  });
 });
 
 describe('Per-Page SEO & Bot Meta Rewriting', () => {
@@ -118,15 +144,15 @@ describe('Per-Page SEO & Bot Meta Rewriting', () => {
 
   it('resolves per-page SEO metadata with absolute URLs', () => {
     const pricing = resolvePageSeo('/pricing', 'https://folicue.example.com/');
-    expect(pricing.title).toBe('Pricing – Folicue');
+    expect(pricing.title).toBe('Folicue – Pricing');
     expect(pricing.url).toBe('https://folicue.example.com/pricing');
     expect(pricing.image).toBe('https://folicue.example.com/og-image.png');
   });
 
   it('injects route-specific tags into index.html for social crawlers', () => {
     const out = injectSeoIntoHtml(sampleHtml, '/diagnose', 'https://folicue.example.com');
-    expect(out).toContain('<title>Disease Check – Folicue</title>');
-    expect(out).toContain('property="og:title" content="Disease Check – Folicue"');
+    expect(out).toContain('<title>Folicue – Disease Check</title>');
+    expect(out).toContain('property="og:title" content="Folicue – Disease Check"');
     expect(out).toContain('property="og:url" content="https://folicue.example.com/diagnose"');
     expect(out).toContain('property="og:image" content="https://folicue.example.com/og-image.png"');
     expect(out).toContain('name="twitter:image" content="https://folicue.example.com/og-image.png"');

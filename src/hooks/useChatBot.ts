@@ -354,31 +354,29 @@ ${recentFeedback || "No historical experience recorded yet."}`;
     fetchContextStack();
   }, [fetchContextStack]);
 
-  // 3. Atmosphere Context
-  useEffect(() => {
-    const fetchLocalAtmosphere = async () => {
-      if (!navigator.geolocation) return;
+  // 3. Atmosphere Context (on-demand only: never request browser geolocation automatically on mount)
+  const requestLocationWeather = useCallback(() => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      try {
+        const { latitude, longitude } = position.coords;
+        const [weather, forecast] = await Promise.all([
+          getCurrentWeather(latitude, longitude),
+          getWeatherForecast(latitude, longitude)
+        ]);
 
-      navigator.geolocation.getCurrentPosition(async (position) => {
-        try {
-          const { latitude, longitude } = position.coords;
-          const [weather, forecast] = await Promise.all([
-            getCurrentWeather(latitude, longitude),
-            getWeatherForecast(latitude, longitude)
-          ]);
-
-          const label = `${weather.city} · ${Math.round(weather.temp)}°C · ${weather.humidity}% RH`;
-          setContextMeta((prev) => ({
-            ...prev,
-            weatherLabel: label,
-            steps: [
-              prev.plantCount > 0
-                ? `Checked ${prev.plantCount} ${prev.plantCount === 1 ? 'plant' : 'plants'} in your garden database`
-                : 'Checked your garden database',
-              `Loaded real-world weather: ${label}`
-            ]
-          }));
-          setWeatherContext(`LOCAL ATMOSPHERE (CURRENT):
+        const label = `${weather.city} · ${Math.round(weather.temp)}°C · ${weather.humidity}% RH`;
+        setContextMeta((prev) => ({
+          ...prev,
+          weatherLabel: label,
+          steps: [
+            prev.plantCount > 0
+              ? `Checked ${prev.plantCount} ${prev.plantCount === 1 ? 'plant' : 'plants'} in your garden database`
+              : 'Checked your garden database',
+            `Loaded real-world weather: ${label}`
+          ]
+        }));
+        setWeatherContext(`LOCAL ATMOSPHERE (CURRENT):
 - Location: ${weather.city}
 - Temp: ${weather.temp}°C
 - Humidity: ${weather.humidity}%
@@ -386,14 +384,13 @@ ${recentFeedback || "No historical experience recorded yet."}`;
 
 ${forecast}
 
-ELITE_DIRECTIVE: Use these 3-day projections to anticipate "Fungal Thresholds" or "Turgor Stress" before symptoms manifest.`);
-        } catch (err) {
-          console.error("Failed to sync weather for Sage:", err);
-        }
-      });
-    };
-    fetchLocalAtmosphere();
+DIRECTIVE: Use these 3-day projections to give practical watering and humidity care tips.`);
+      } catch (err) {
+        console.error("Failed to sync weather for Sage:", err);
+      }
+    });
   }, []);
+  void requestLocationWeather;
 
   const handleSend = useCallback(async (overrideText?: string, isVoice: boolean = false) => {
     const messageText = overrideText || input.trim();

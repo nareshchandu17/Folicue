@@ -283,3 +283,9 @@
 .markdown-body p {
   margin-bottom: 1rem;
 }
+
+/* Global accessible keyboard focus ring (WCAG AA) */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

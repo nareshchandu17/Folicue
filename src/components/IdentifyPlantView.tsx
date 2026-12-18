@@ -721,6 +721,12 @@ export const IdentifyPlantView: React.FC<IdentifyPlantViewProps> = ({
             </motion.div>
           ))}
         </div>
+
+        <p className="text-[11px] text-[var(--text-secondary)] text-center leading-relaxed pt-2">
+          <strong>AI Guidance &amp; Photo Processing:</strong> Photos are resized in your browser and sent securely to
+          Folicue&rsquo;s server-side AI for identification. Results are informational guidance only and are not
+          guaranteed to be 100% accurate.
+        </p>
       </div>
     </div>
   );

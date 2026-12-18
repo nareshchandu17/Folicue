@@ -627,6 +627,15 @@ function CheckoutSheet({
                 <span>Due today</span>
                 <span className="tabular-nums">₹{formatINR(subtotal)}</span>
               </div>
+              <p className="text-[11.5px] text-[#5C695F] leading-relaxed pt-1">
+                {isYearly
+                  ? `Billed ₹${formatINR(subtotal)}/year (recurring). Cancel anytime in 1 click from Profile → Billing.`
+                  : `Billed ₹${formatINR(subtotal)}/month (recurring). Cancel anytime in 1 click from Profile → Billing.`}{' '}
+                See{' '}
+                <a href="/terms" className="underline text-[#2D5A3C] hover:opacity-80">Terms</a>
+                {' '}and{' '}
+                <a href="/refund-policy" className="underline text-[#2D5A3C] hover:opacity-80">Refund Policy</a>.
+              </p>
             </div>
 
             {/* Submit CTA */}

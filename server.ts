@@ -226,7 +226,7 @@ messaging.onBackgroundMessage((payload) => {
 
     newsletterSubscribers.add(rawEmail);
 
-    if (firebaseAdmin?.adminDb) {
+    if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
       try {
         await firebaseAdmin.adminDb
           .collection('newsletterSubscribers')
@@ -235,6 +235,7 @@ messaging.onBackgroundMessage((payload) => {
             {
               email: rawEmail,
               source: 'landing_page',
+              subscribed: true,
               subscribedAt: new Date().toISOString(),
             },
             { merge: true }
@@ -244,10 +245,78 @@ messaging.onBackgroundMessage((payload) => {
       }
     }
 
+    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const unsubscribeUrl = `${baseUrl.replace(/\/+$/, '')}/api/newsletter/unsubscribe?email=${encodeURIComponent(rawEmail)}`;
+
     return res.status(200).json({
       success: true,
-      message: `Subscribed! Seasonal care notes will be sent to ${rawEmail}.`,
+      message: `Subscribed! Seasonal care notes will be sent to ${rawEmail}. You can unsubscribe anytime.`,
+      unsubscribeUrl,
     });
+  });
+
+  app.post('/api/newsletter/unsubscribe', newsletterRateLimiter, async (req, res) => {
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!rawEmail || rawEmail.length > 160 || !emailPattern.test(rawEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid email address.' });
+    }
+
+    newsletterSubscribers.delete(rawEmail);
+
+    if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
+      try {
+        await firebaseAdmin.adminDb
+          .collection('newsletterSubscribers')
+          .doc(rawEmail)
+          .set(
+            {
+              email: rawEmail,
+              subscribed: false,
+              unsubscribedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+      } catch (err) {
+        console.warn('Could not update newsletter unsubscribe status in Firestore:', err);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `${rawEmail} has been unsubscribed from promotional and seasonal care emails. Essential account and security emails remain active while your account is open.`,
+    });
+  });
+
+  app.get('/api/newsletter/unsubscribe', async (req, res) => {
+    const rawEmail = typeof req.query?.email === 'string' ? req.query.email.trim().toLowerCase() : '';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!rawEmail || rawEmail.length > 160 || !emailPattern.test(rawEmail)) {
+      return res.status(400).type('html').send('<h1>Invalid unsubscribe link</h1><p>Please provide a valid email address.</p>');
+    }
+
+    newsletterSubscribers.delete(rawEmail);
+    if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
+      try {
+        await firebaseAdmin.adminDb
+          .collection('newsletterSubscribers')
+          .doc(rawEmail)
+          .set(
+            {
+              email: rawEmail,
+              subscribed: false,
+              unsubscribedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+      } catch (err) {
+        console.warn('Could not update newsletter unsubscribe status in Firestore:', err);
+      }
+    }
+
+    return res.status(200).type('html').send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unsubscribed – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Unsubscribed</h1><p><strong>${rawEmail.replace(/[<>&"]/g, '')}</strong> has been removed from Folicue promotional and seasonal care emails.</p><p>Essential account-security emails remain active while you have an account.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>`
+    );
   });
 
   // ==========================================
@@ -700,6 +769,75 @@ messaging.onBackgroundMessage((payload) => {
     });
     app.locals.reminderCronTask = reminderCronTask;
   }
+
+  // ==========================================
+  // Account & Personal Data Deletion (Erasure)
+  // ==========================================
+  app.post('/api/account/delete', authenticateUser, async (req, res) => {
+    const uid = req.user?.uid;
+    const email = req.user?.email?.toLowerCase();
+    if (!uid) {
+      return res.status(401).json({ error: 'Authentication required to delete account.' });
+    }
+
+    const deletedCollections: string[] = [];
+
+    if (firebaseAdmin?.adminDb) {
+      const db = firebaseAdmin.adminDb;
+      const deleteQueryDocs = async (collectionName: string, field: string, value: string) => {
+        const snap = await db.collection(collectionName).where(field, '==', value).get();
+        if (snap.empty) return;
+        const batch = db.batch();
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        deletedCollections.push(collectionName);
+      };
+
+      try {
+        await Promise.all([
+          deleteQueryDocs('plants', 'userId', uid),
+          deleteQueryDocs('reminders', 'userId', uid),
+          deleteQueryDocs('chatThreads', 'userId', uid),
+          deleteQueryDocs('notifications', 'userId', uid),
+          deleteQueryDocs('fcmTokens', 'userId', uid),
+          deleteQueryDocs('communityPosts', 'authorId', uid),
+          deleteQueryDocs('communityComments', 'authorId', uid),
+        ]);
+
+        await Promise.all([
+          db.collection('users').doc(uid).delete(),
+          db.collection('scanQuotas').doc(uid).delete(),
+        ]);
+        deletedCollections.push('users', 'scanQuotas');
+
+        if (email) {
+          newsletterSubscribers.delete(email);
+          await db.collection('newsletterSubscribers').doc(email).delete().catch(() => {});
+        }
+      } catch (err) {
+        console.error('Error deleting Firestore user data:', err);
+        return res.status(500).json({ error: 'Failed to erase all user data. Please contact support@folicue.com.' });
+      }
+    }
+
+    if (firebaseAdmin?.adminAuth) {
+      try {
+        await firebaseAdmin.adminAuth.deleteUser(uid);
+        deletedCollections.push('firebaseAuth');
+      } catch (err) {
+        console.error('Error deleting Firebase Auth user:', err);
+        return res.status(500).json({ error: 'Could not delete authentication account. Please re-authenticate and retry.' });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      deletedAt: new Date().toISOString(),
+      deletedCollections,
+      retainedForCompliance:
+        'Razorpay payment transaction IDs and GST tax invoice records (if any) are retained only as required by applicable tax and accounting laws.',
+    });
+  });
 
   // Explicit JSON 404 for unmatched /api/* routes (before SPA fallback)
   app.all('/api/*', (_req, res) => {

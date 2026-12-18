@@ -69,6 +69,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { EmailVerificationGate } from './EmailVerificationGate';
+import { useCookieConsent } from './CookieConsentBanner';
 import { 
   COMMON_TIMEZONES, 
   getUserTimezone, 
@@ -155,7 +156,8 @@ export const Profile: React.FC<ProfileProps> = ({
   onOpenAuthModal,
   onOpenUpgradeModal 
 }) => {
-  const { user, isEmailVerified, reloadUser } = useAuth();
+  const { user, isEmailVerified, reloadUser, signOut } = useAuth();
+  const { consent: cookieConsent, updateConsent: updateCookieConsent } = useCookieConsent();
   const { 
     enabled: notificationsEnabled, 
     isToggling: togglingNotifs, 
@@ -230,6 +232,12 @@ export const Profile: React.FC<ProfileProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [storageUsedBytes, setStorageUsedBytes] = useState(0);
   const [cacheClearedMsg, setCacheClearedMsg] = useState<string | null>(null);
+  const [isUnsubscribing, setIsUnsubscribing] = useState(false);
+  const [unsubscribedMsg, setUnsubscribedMsg] = useState<string | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const activeTimezone = getUserTimezone(formData.timezone || prefs?.timezone);
 
@@ -678,6 +686,64 @@ export const Profile: React.FC<ProfileProps> = ({
       notify("Export Failed", "Could not assemble sanctuary backup.", "error");
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleUnsubscribePromotionalEmails = async () => {
+    if (!user?.email || isUnsubscribing) return;
+    setIsUnsubscribing(true);
+    setUnsubscribedMsg(null);
+    try {
+      const res = await fetch('/api/newsletter/unsubscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: user.email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not update email preferences.');
+      }
+      setUnsubscribedMsg(data?.message || 'Unsubscribed from promotional and seasonal care emails.');
+      notify('Email Preferences Updated', 'You have been unsubscribed from promotional emails.', 'success');
+    } catch (err: any) {
+      notify('Update Failed', err?.message || 'Could not update email preferences.', 'error');
+    } finally {
+      setIsUnsubscribing(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user || deleteConfirmText.trim().toUpperCase() !== 'DELETE' || isDeletingAccount) return;
+    setIsDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      const token = await user.getIdToken(true);
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not delete account. Please try again.');
+      }
+      try {
+        localStorage.removeItem(`floravia_local_garden_${user.uid}`);
+        localStorage.removeItem('floravia_local_garden_guest');
+        localStorage.removeItem('floravia_local_garden');
+      } catch {
+        // ignore storage errors
+      }
+      setIsDeleteModalOpen(false);
+      notify('Account Deleted', 'Your account and personal data have been erased.', 'info');
+      await signOut();
+      window.location.href = '/';
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Could not delete account right now.');
+    } finally {
+      setIsDeletingAccount(false);
     }
   };
 
@@ -1848,9 +1914,186 @@ export const Profile: React.FC<ProfileProps> = ({
               </div>
               <span className="font-mono text-[var(--primary)] font-bold shrink-0">Status: Active</span>
             </div>
+
+            {/* Manage Consent Preferences */}
+            <div className="p-5 rounded-2xl bg-[var(--surface-muted)]/50 border border-[var(--border)] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-bold text-[var(--text-primary)]">Manage Consent Preferences</h4>
+                  <p className="text-xs text-[#5A6D57] mt-0.5">
+                    Control optional aggregated analytics. Essential sign-in storage remains active while signed in.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateCookieConsent('essential');
+                      notify('Consent Updated', 'Only essential storage is enabled.', 'info');
+                    }}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                      cookieConsent !== 'all'
+                        ? 'bg-[var(--primary)] text-[var(--surface)] border-[var(--primary)]'
+                        : 'bg-[var(--surface)] text-[var(--text-primary)] border-[var(--border)] hover:bg-[var(--primary-soft)]/40'
+                    }`}
+                  >
+                    Essential Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateCookieConsent('all');
+                      notify('Consent Updated', 'Essential storage and optional analytics enabled.', 'success');
+                    }}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                      cookieConsent === 'all'
+                        ? 'bg-[var(--primary)] text-[var(--surface)] border-[var(--primary)]'
+                        : 'bg-[var(--surface)] text-[var(--text-primary)] border-[var(--border)] hover:bg-[var(--primary-soft)]/40'
+                    }`}
+                  >
+                    Accept All
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Email & Promotional Preferences */}
+            <div className="p-5 rounded-2xl bg-[var(--surface-muted)]/50 border border-[var(--border)] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-sm font-bold text-[var(--text-primary)]">Promotional &amp; Seasonal Care Emails</h4>
+                  <p className="text-xs text-[#5A6D57] mt-0.5">
+                    Unsubscribe from optional seasonal care newsletters. Essential account-security and billing emails stay active.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleUnsubscribePromotionalEmails}
+                  disabled={isUnsubscribing || !user?.email}
+                  className="px-4 py-2 rounded-xl bg-[var(--surface)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] text-xs font-bold text-[var(--text-primary)] transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  {isUnsubscribing ? 'Updating...' : 'Unsubscribe Promotional Emails'}
+                </button>
+              </div>
+              {unsubscribedMsg && (
+                <p className="text-xs text-[var(--primary)] font-medium">{unsubscribedMsg}</p>
+              )}
+            </div>
+
+            {/* Legal & Compliance Links */}
+            <div className="p-4 rounded-xl bg-[var(--surface-muted)]/40 border border-[var(--border)] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#425449]">
+              <span className="font-bold text-[var(--text-primary)]">Legal &amp; Compliance:</span>
+              <a href="/privacy" className="underline hover:text-[var(--primary)]">Privacy Policy</a>
+              <a href="/terms" className="underline hover:text-[var(--primary)]">Terms &amp; Conditions</a>
+              <a href="/refund-policy" className="underline hover:text-[var(--primary)]">Refund Policy</a>
+              <a href="/cookie-policy" className="underline hover:text-[var(--primary)]">Cookie Policy</a>
+              <a href="/about" className="underline hover:text-[var(--primary)]">Business &amp; Licenses</a>
+            </div>
+
+            {/* Account & Personal Data Deletion */}
+            <div className="p-5 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-sm font-bold text-rose-900">Delete Account &amp; Erase Personal Data</h4>
+                  <p className="text-xs text-rose-800/80 mt-0.5 leading-relaxed">
+                    Permanently erase your Firebase Auth account, Firestore profile, saved plants, uploaded images, chat
+                    history, reminders, and push tokens. Payment/GST invoice IDs are retained only as required by tax law.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteConfirmText('');
+                    setDeleteError(null);
+                    setIsDeleteModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Delete Account</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
+
+      {/* Delete Account Confirmation Modal */}
+      <AnimatePresence>
+        {isDeleteModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#202B26]/55 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-[var(--surface)] border border-rose-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+                <h3 id="delete-account-title" className="text-lg font-display font-bold text-rose-900">
+                  Confirm Permanent Account Deletion
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  aria-label="Close deletion confirmation"
+                  className="p-1.5 rounded-lg text-[#5A6D57] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                This will immediately delete your Firebase Auth account, profile, saved plants, uploaded leaf images,
+                reminders, chat sessions, and FCM push tokens. Razorpay tax/invoice records (if any) are retained only
+                where legally required.
+              </p>
+
+              <div className="space-y-1.5">
+                <label htmlFor="delete-confirm-input" className="text-xs font-semibold text-[var(--text-primary)] block">
+                  Type <strong>DELETE</strong> to confirm:
+                </label>
+                <input
+                  id="delete-confirm-input"
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-rose-500"
+                />
+              </div>
+
+              {deleteError && (
+                <p className="text-xs text-rose-700 font-medium bg-rose-50 border border-rose-200 rounded-xl p-2.5">
+                  {deleteError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[var(--border)] text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-muted)] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteAccount}
+                  disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || isDeletingAccount}
+                  className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                >
+                  {isDeletingAccount ? 'Deleting...' : 'Permanently Delete'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* =========================================================================
           MODAL 1: BOTANIST AVATAR PICKER

@@ -263,6 +263,11 @@ export const DiseaseAnalysis: React.FC<DiseaseAnalysisProps> = ({ diagnosis }) =
         </>
       )}
 
+      <motion.div variants={item} className="p-3.5 rounded-[var(--radius-component)] bg-[var(--surface-muted)] border border-[var(--border)] text-xs text-[var(--text-secondary)] leading-relaxed">
+        <strong>AI Guidance Notice:</strong> Plant health checks are informational guidance only and are not guaranteed
+        to be 100% accurate. Always confirm severe pests, toxicity, or edibility with a qualified specialist.
+      </motion.div>
+
       <motion.div variants={item}>
         <FeedbackWidget analysisType="diagnose" />
       </motion.div>
