@@ -144,14 +144,14 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
   };
 
   const steps = [
-    { threshold: 0, text: compressionStats ? `Optimized (${compressionStats.formattedCompressedSize})` : "Optimizing image (~1600px)" },
-    { threshold: 30, text: "AI neural vision scanning foliage" },
-    { threshold: 60, text: "Cross-referencing botanical pathology library" },
-    { threshold: 85, text: "Compiling physiological health report" }
+    { threshold: 0, text: compressionStats ? `Optimized (${compressionStats.formattedCompressedSize})` : "Optimizing photo (~1600px)" },
+    { threshold: 30, text: "Scanning leaf surface & color" },
+    { threshold: 60, text: "Checking for common plant issues" },
+    { threshold: 85, text: "Preparing your care report" }
   ];
 
   return (
-    <div className="w-full max-w-2xl mx-auto p-4 md:p-6">
+    <div className="w-full max-w-2xl mx-auto p-2 md:p-4">
       <AnimatePresence mode="wait">
         {!preview ? (
           <motion.div
@@ -160,37 +160,36 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
             animate={{ 
               opacity: 1, 
               y: 0,
-              scale: isDragging ? 1.02 : 1,
-              borderColor: isDragging ? 'rgba(74, 222, 128, 0.6)' : 'rgba(74, 222, 128, 0.3)'
+              scale: isDragging ? 1.01 : 1,
+              borderColor: isDragging ? 'var(--primary)' : 'var(--border)'
             }}
-            exit={{ opacity: 0, scale: 0.95 }}
+            exit={{ opacity: 0, scale: 0.97 }}
             onDragOver={(e: any) => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={(e: any) => { e.preventDefault(); setIsDragging(false); }}
             onDrop={handleDrop}
-            className={`border-2 border-dashed rounded-3xl p-8 md:p-12 flex flex-col items-center justify-center gap-4 transition-all duration-300 group shadow-[inset_0_0_40px_rgba(34,197,94,0.03)] hover:shadow-[0_0_30px_rgba(34,197,94,0.1)] ${isDragging ? 'bg-green-500/10' : 'bg-[#0b1812]/50 hover:bg-[#0e2118]/80 backdrop-blur-sm'}`}
+            className={`border-2 border-dashed rounded-[var(--radius-card)] p-8 md:p-12 flex flex-col items-center justify-center gap-4 transition-all duration-300 group ${isDragging ? 'bg-[var(--primary-soft)]/40' : 'bg-[var(--surface)] hover:bg-[var(--surface-muted)]'}`}
           >
             <motion.div 
-              animate={{ y: isDragging ? -10 : 0 }}
-              className="bg-emerald-950/60 border border-emerald-500/30 p-5 rounded-2xl shadow-lg group-hover:scale-110 transition-transform duration-300 relative cursor-pointer"
+              animate={{ y: isDragging ? -6 : 0 }}
+              className="bg-[var(--primary-soft)] border border-[var(--border)] p-5 rounded-[var(--radius-component)] group-hover:scale-105 transition-transform duration-300 relative cursor-pointer"
               onClick={() => handleTriggerUpload('file')}
             >
-              <Camera className="w-8 h-8 text-emerald-400 relative z-10" />
-              <div className="absolute inset-0 bg-emerald-500/15 rounded-2xl scale-0 group-hover:scale-150 transition-transform opacity-0 group-hover:opacity-100 duration-500" />
+              <Camera className="w-8 h-8 text-[var(--primary)] relative z-10" />
             </motion.div>
             
             <div className="text-center space-y-1">
-              <p className="text-lg font-ui font-bold text-white">{title}</p>
-              <p className="text-xs md:text-sm text-emerald-200/70">{subtitle}</p>
+              <p className="text-lg font-display font-semibold text-[var(--text-primary)]">{title}</p>
+              <p className="text-xs md:text-sm font-ui text-[var(--text-secondary)]">{subtitle}</p>
             </div>
 
             {/* Unauthorized Notice Banner */}
             {!isAuthenticated && (
               <div 
                 onClick={() => onUnauthorized?.()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-semibold cursor-pointer hover:bg-amber-500/25 transition-colors shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--warning-bg)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
               >
-                <Lock className="w-3.5 h-3.5 text-amber-400" />
-                <span>Sign in required to upload & analyze plants</span>
+                <Lock className="w-3.5 h-3.5 text-[var(--primary)]" />
+                <span>Sign in required to upload &amp; analyze plants</span>
               </div>
             )}
 
@@ -217,7 +216,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
                 type="button"
                 onClick={() => handleTriggerUpload('camera')}
                 disabled={isCompressing}
-                className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                className="w-full sm:flex-1 py-3 px-4 rounded-[var(--radius-component)] bg-[var(--primary)] hover:opacity-90 text-[var(--surface)] font-semibold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
                 <span>Take Photo</span>
@@ -227,21 +226,21 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
                 type="button"
                 onClick={() => handleTriggerUpload('file')}
                 disabled={isCompressing}
-                className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-[#12271d] hover:bg-[#183527] border border-emerald-500/30 text-emerald-200 hover:text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full sm:flex-1 py-3 px-4 rounded-[var(--radius-component)] bg-[var(--surface-muted)] hover:bg-[var(--primary-soft)]/50 border border-[var(--border)] text-[var(--text-primary)] font-semibold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <Upload className="w-4 h-4 text-emerald-400" />
+                <Upload className="w-4 h-4 text-[var(--primary)]" />
                 <span>Upload File</span>
               </button>
             </div>
 
             {/* Compression Engine Badge */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/40 border border-emerald-500/20 text-[11px] text-emerald-300/80">
-              <Zap className="w-3 h-3 text-emerald-400" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-ui text-[var(--text-secondary)]">
+              <Zap className="w-3 h-3 text-[var(--primary)]" />
               <span>Auto-optimized for fast plant analysis</span>
             </div>
 
             {compressError && (
-              <p className="text-xs text-rose-400 mt-1 font-medium">{compressError}</p>
+              <p className="text-xs text-rose-600 mt-1 font-medium">{compressError}</p>
             )}
 
             {isCompressing && (
@@ -254,9 +253,9 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
         ) : (
           <motion.div
             key="preview"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="relative rounded-3xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.5)] aspect-square md:aspect-video bg-[#050b08] border border-emerald-500/30"
+            className="relative rounded-[var(--radius-card)] overflow-hidden aspect-square md:aspect-video bg-[var(--surface-muted)] border border-[var(--border)]"
           >
             <img 
               src={preview} 
@@ -265,23 +264,23 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
               referrerPolicy="no-referrer"
             />
             
-            {!isLoading && <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />}
+            {!isLoading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />}
             
             {/* Compression Stats Badge */}
             {compressionStats && !isLoading && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="absolute bottom-4 left-4 right-4 sm:right-auto bg-[#07130d]/90 backdrop-blur-md border border-emerald-500/40 rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs shadow-xl z-20"
+                className="absolute bottom-4 left-4 right-4 sm:right-auto bg-[var(--surface)]/95 backdrop-blur-md border border-[var(--border)] rounded-[var(--radius-component)] px-3.5 py-2 flex items-center gap-2 text-xs z-20"
               >
-                <Zap className="w-4 h-4 text-emerald-400 shrink-0" />
+                <Zap className="w-4 h-4 text-[var(--primary)] shrink-0" />
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="text-emerald-300 font-bold">Optimized for AI:</span>
-                  <span className="text-slate-300">
-                    {compressionStats.formattedOriginalSize} → <strong className="text-cyan-400">{compressionStats.formattedCompressedSize}</strong>
+                  <span className="text-[var(--primary)] font-semibold">Optimized:</span>
+                  <span className="text-[var(--text-secondary)]">
+                    {compressionStats.formattedOriginalSize} → <strong className="text-[var(--text-primary)]">{compressionStats.formattedCompressedSize}</strong>
                   </span>
                   {compressionStats.compressionRatio > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--primary-soft)] text-[var(--primary)] font-semibold text-[10px]">
                       -{compressionStats.compressionRatio}% in {compressionStats.durationMs}ms
                     </span>
                   )}
@@ -290,40 +289,41 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
             )}
 
             <button
+              type="button"
               onClick={clearPreview}
               disabled={isLoading}
-              className="absolute top-4 right-4 bg-[#07130d]/80 hover:bg-rose-950/80 backdrop-blur-md p-2.5 rounded-full text-slate-300 hover:text-white border border-white/10 hover:border-rose-500/40 transition-colors shadow-lg disabled:opacity-0 z-50 cursor-pointer"
-              title="Remove photo and upload new"
+              className="absolute top-4 right-4 bg-[var(--surface)]/90 hover:bg-rose-50 backdrop-blur-md p-2.5 rounded-full text-[var(--text-secondary)] hover:text-rose-700 border border-[var(--border)] hover:border-rose-200 transition-colors disabled:opacity-0 z-50 cursor-pointer"
+              aria-label="Remove photo and upload new"
             >
               <X className="w-5 h-5" />
             </button>
 
             {isLoading && (
               <>
-                {/* Simulated AI Laser Scanner Overlay */}
+                {/* Scan line overlay */}
                 <motion.div 
-                  className="absolute left-0 right-0 h-[2px] bg-emerald-400 shadow-[0_0_30px_5px_rgba(74,222,128,0.8)] z-10"
+                  className="absolute left-0 right-0 h-[2px] bg-[var(--primary-soft)] z-10"
                   animate={{ top: ['0%', '100%', '0%'] }}
                   transition={{ duration: 3, ease: 'linear', repeat: Infinity }}
                 >
-                   <div className="absolute inset-0 bg-emerald-400/20 blur-sm h-12 -top-6" />
+                   <div className="absolute inset-0 bg-[var(--primary-soft)]/30 blur-sm h-10 -top-5" />
                 </motion.div>
                 
                 {/* Targeting reticles */}
-                <div className="absolute inset-8 border border-emerald-500/20 rounded-xl pointer-events-none z-0">
-                  <div className="absolute top-0 left-0 w-12 h-12 border-t-2 border-l-2 border-emerald-400 rounded-tl-xl" />
-                  <div className="absolute top-0 right-0 w-12 h-12 border-t-2 border-r-2 border-emerald-400 rounded-tr-xl" />
-                  <div className="absolute bottom-0 left-0 w-12 h-12 border-b-2 border-l-2 border-emerald-400 rounded-bl-xl" />
-                  <div className="absolute bottom-0 right-0 w-12 h-12 border-b-2 border-r-2 border-emerald-400 rounded-br-xl" />
+                <div className="absolute inset-8 border border-white/25 rounded-xl pointer-events-none z-0">
+                  <div className="absolute top-0 left-0 w-10 h-10 border-t-2 border-l-2 border-[var(--primary-soft)] rounded-tl-xl" />
+                  <div className="absolute top-0 right-0 w-10 h-10 border-t-2 border-r-2 border-[var(--primary-soft)] rounded-tr-xl" />
+                  <div className="absolute bottom-0 left-0 w-10 h-10 border-b-2 border-l-2 border-[var(--primary-soft)] rounded-bl-xl" />
+                  <div className="absolute bottom-0 right-0 w-10 h-10 border-b-2 border-r-2 border-[var(--primary-soft)] rounded-br-xl" />
                 </div>
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center z-20 p-4">
-                  <div className="bg-[#050b08]/90 backdrop-blur-xl p-6 rounded-2xl border border-emerald-500/40 text-white min-w-[280px] max-w-sm w-full shadow-[0_0_50px_rgba(0,0,0,0.8)]">
-                    <div className="flex items-center justify-between mb-4 border-b border-emerald-900/40 pb-3">
-                      <span className="text-emerald-400 font-mono text-2xl font-bold">
+                  <div className="bg-[var(--surface)]/95 backdrop-blur-xl p-6 rounded-[var(--radius-card)] border border-[var(--border)] text-[var(--text-primary)] min-w-[280px] max-w-sm w-full">
+                    <div className="flex items-center justify-between mb-4 border-b border-[var(--border)] pb-3">
+                      <span className="text-[var(--primary)] font-mono text-2xl font-bold">
                         {Math.round(progress)}%
                       </span>
-                      <span className="text-xs uppercase tracking-[0.15em] text-emerald-400/80 font-bold">
+                      <span className="text-[11px] font-mono uppercase tracking-[0.15em] text-[var(--text-secondary)] font-semibold">
                         Processing
                       </span>
                     </div>
@@ -334,21 +334,21 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
                         const isComplete = idx < steps.length - 1 && progress >= steps[idx + 1].threshold;
                         
                         return (
-                          <div key={idx} className={`flex items-center gap-3 text-xs transition-all duration-300 ${isActive ? 'text-white translate-x-2' : isComplete ? 'text-emerald-400' : 'text-slate-500'}`}>
+                          <div key={idx} className={`flex items-center gap-3 text-xs transition-all duration-300 ${isActive ? 'text-[var(--text-primary)] translate-x-1.5' : isComplete ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]/60'}`}>
                             {isComplete ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
                             ) : isActive ? (
                               <motion.div
-                                animate={{ scale: [1, 1.2, 1] }}
-                                transition={{ repeat: Infinity, duration: 1 }}
+                                animate={{ scale: [1, 1.15, 1] }}
+                                transition={{ repeat: Infinity, duration: 1.2 }}
                                 className="shrink-0"
                               >
-                                <Circle className="w-4 h-4 text-emerald-400 fill-emerald-400/20" />
+                                <Circle className="w-4 h-4 text-[var(--primary)] fill-[var(--primary-soft)]" />
                               </motion.div>
                             ) : (
                               <Circle className="w-4 h-4 shrink-0" />
                             )}
-                            <span className={isActive ? 'font-bold text-emerald-300' : ''}>{step.text}</span>
+                            <span className={isActive ? 'font-semibold text-[var(--text-primary)]' : ''}>{step.text}</span>
                           </div>
                         );
                       })}

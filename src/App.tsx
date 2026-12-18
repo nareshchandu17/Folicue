@@ -9,6 +9,7 @@ import { TopHeader } from './components/TopHeader';
 import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import { SignOutModal } from './components/SignOutModal';
 import { useAppController } from './hooks/useAppController';
+import { useDocumentMeta } from './hooks/useDocumentMeta';
 
 const DashboardView = lazy(() => import('./components/DashboardView').then(m => ({ default: m.DashboardView })));
 const IdentifyPlantView = lazy(() => import('./components/IdentifyPlantView').then(m => ({ default: m.IdentifyPlantView })));
@@ -37,6 +38,13 @@ function PageFallback() {
 
 export default function App() {
   const c = useAppController();
+
+  useDocumentMeta({
+    activeTab: c.activeTab,
+    isAuthenticated: Boolean(c.user),
+    isNotFound: c.isNotFound,
+    activePlantName: c.currentPlant?.nickname || c.currentPlant?.name || null,
+  });
 
   if (c.authLoading) {
     return (
@@ -209,28 +217,28 @@ export default function App() {
 
               {c.activeTab === 'diagnose' && (
                 <motion.div key="diagnose-tab" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="max-w-4xl mx-auto p-4 space-y-6">
-                  <div className="text-center space-y-2 pt-4 mb-8">
-                    <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold uppercase tracking-wider">
-                      <Activity className="w-3.5 h-3.5 text-amber-700" />
-                      Pathology Diagnostics
+                  <div className="text-center space-y-2.5 pt-4 mb-6">
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[var(--primary-soft)] border border-[var(--border)] text-[var(--primary)] font-mono text-[11px] font-semibold uppercase tracking-wider">
+                      <Activity className="w-3.5 h-3.5 text-[var(--primary)]" />
+                      Plant Health Check
                     </div>
-                    <h2 className="text-3xl md:text-5xl font-bold text-[#202B26] tracking-tight">Plant Health & Disease Scanner</h2>
-                    <p className="text-xs md:text-sm text-[#4D5E54] max-w-lg mx-auto leading-relaxed">
-                      Position affected leaves, discolored tissue, or pest evidence for treatment protocols.
+                    <h2 className="font-display text-3xl md:text-5xl font-semibold text-[var(--text-primary)] tracking-tight">Plant Health &amp; Disease Check</h2>
+                    <p className="font-ui text-xs md:text-sm text-[var(--text-secondary)] max-w-lg mx-auto leading-relaxed">
+                      Upload a photo of spots, yellow leaves, or pest signs to get a clear treatment plan.
                     </p>
                   </div>
                   <ImageUploader
                     onImageSelected={(img) => c.handleScanImage(img, 'diagnose')}
                     isLoading={c.isLoading}
-                    title="Symptom Scanner"
-                    subtitle="Position lesion in center frame"
-                    loadingText="Isolating Pathogenic Bio-Signals..."
-                    loadingSubtext="Querying Pathological Library"
+                    title="Disease Check"
+                    subtitle="Center the affected leaf in the frame"
+                    loadingText="Checking leaf for health issues..."
+                    loadingSubtext="Preparing your care and treatment plan"
                     isAuthenticated={!!c.user}
                     onUnauthorized={c.handleUnauthorizedUpload}
                   />
                   {c.error && (
-                    <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl text-center font-medium">{c.error}</div>
+                    <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-[var(--radius-component)] text-center font-medium">{c.error}</div>
                   )}
                   {c.diagnosis && <DiseaseAnalysis diagnosis={c.diagnosis} />}
                 </motion.div>

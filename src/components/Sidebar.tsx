@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutGrid,
   ScanSearch,
+  Stethoscope,
   Sprout,
   Calendar,
   MessageCircle,
@@ -55,6 +56,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: 'home', label: 'Overview', icon: LayoutGrid },
       { id: 'identify', label: 'Plant Scanner', icon: ScanSearch },
+      { id: 'diagnose', label: 'Disease Check', icon: Stethoscope },
       { id: 'garden', label: 'My Plants', icon: Sprout },
       { id: 'calendar', label: 'Care Planner', icon: Calendar },
       { id: 'chat', label: 'Ask Sage', icon: MessageCircle },
