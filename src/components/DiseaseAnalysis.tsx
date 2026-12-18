@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { Activity, AlertTriangle, CheckCircle, Stethoscope, HeartPulse, CalendarPlus, Check, Lock } from 'lucide-react';
 import { useSubscription } from '../hooks/useSubscription';
 import { useNotifications } from '../hooks/useNotifications';
+import { saveUserAppState } from '../services/userStateDb';
 
 interface DiseaseAnalysisProps {
   diagnosis: DiseaseDiagnosis;
@@ -73,7 +74,7 @@ export const DiseaseAnalysis: React.FC<DiseaseAnalysisProps> = ({ diagnosis }) =
       const existingRaw = localStorage.getItem('floravia_care_events');
       const existing = existingRaw ? JSON.parse(existingRaw) : [];
       const merged = Array.isArray(existing) ? [...recoveryEvents, ...existing] : recoveryEvents;
-      localStorage.setItem('floravia_care_events', JSON.stringify(merged));
+      void saveUserAppState('careEvents', merged, 'floravia_care_events');
     } catch {
       // ignore storage errors
     }

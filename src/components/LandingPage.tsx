@@ -760,6 +760,8 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
   // Newsletter State
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterMsg, setNewsletterMsg] = useState('');
+  const [newsletterError, setNewsletterError] = useState('');
+  const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
 
   // AI Diagnosis Studio State
   const [isDropActive, setIsDropActive] = useState(false);
@@ -1462,11 +1464,32 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
 
   const severityStyles = getSeverityStyles(report?.severity || 'Undetermined');
 
-  const handleNewsletterSubmit = (e) => {
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newsletterEmail.trim()) return;
-    setNewsletterMsg(`Thank you! Seasonal care notes will be sent to ${newsletterEmail.trim()}.`);
-    setNewsletterEmail('');
+    const email = newsletterEmail.trim();
+    if (!email || newsletterSubmitting) return;
+
+    setNewsletterMsg('');
+    setNewsletterError('');
+    setNewsletterSubmitting(true);
+
+    try {
+      const res = await fetch('/api/newsletter/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not subscribe right now.');
+      }
+      setNewsletterMsg(data?.message || `Thank you! Seasonal care notes will be sent to ${email}.`);
+      setNewsletterEmail('');
+    } catch (err: any) {
+      setNewsletterError(err?.message || 'Could not subscribe right now. Please try again.');
+    } finally {
+      setNewsletterSubmitting(false);
+    }
   };
 
   const mapAuthError = (err: any): string => {
@@ -3512,6 +3535,11 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                 {newsletterMsg && (
                   <p className="text-[12.5px] font-medium text-[#327A49] bg-[#DDFCE5] px-3.5 py-2 rounded-[16px]">
                     {newsletterMsg}
+                  </p>
+                )}
+                {newsletterError && (
+                  <p className="text-[12.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-3.5 py-2 rounded-[16px]">
+                    {newsletterError}
                   </p>
                 )}
               </div>

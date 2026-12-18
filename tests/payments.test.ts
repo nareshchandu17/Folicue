@@ -92,6 +92,19 @@ describe('Floravia Production Payment Engine', () => {
       expect(order.billingCycle).toBe('yearly');
     });
 
+    it('creates a Nursery order with canonical Nursery pricing (129900 paise monthly)', async () => {
+      const order = await createPaymentOrder({
+        userId: TEST_USER.uid,
+        userEmail: TEST_USER.email,
+        planId: 'nursery',
+        billingCycle: 'monthly'
+      });
+
+      expect(order.planId).toBe('nursery');
+      expect(order.amount).toBe(129900);
+      expect(order.billingCycle).toBe('monthly');
+    });
+
     it('rejects order creation with missing gateway credentials in environment', async () => {
       delete process.env.RAZORPAY_KEY_ID;
       delete process.env.VITE_RAZORPAY_KEY_ID;

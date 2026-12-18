@@ -13,7 +13,7 @@ export type PaymentStatus =
 
 export type BillingCycle = 'monthly' | 'yearly';
 
-export type PlanTier = 'free' | 'pro';
+export type PlanTier = 'free' | 'pro' | 'nursery';
 
 export type PaymentCurrency = 'INR' | 'USD';
 
@@ -29,7 +29,7 @@ export interface GstTaxBreakdown {
 }
 
 export interface CanonicalPlanConfig {
-  id: 'pro';
+  id: 'pro' | 'nursery';
   name: string;
   tagline: string;
   description: string;
@@ -96,7 +96,7 @@ export interface ServerTransaction {
 }
 
 export interface CreateOrderRequestPayload {
-  planId: 'pro';
+  planId: 'pro' | 'nursery';
   billingCycle: BillingCycle;
 }
 
@@ -105,7 +105,7 @@ export interface CreateOrderSuccessResponse {
   amount: number;       // In paise for Razorpay Checkout
   currency: 'INR';
   keyId: string;
-  planId: 'pro';
+  planId: 'pro' | 'nursery';
   billingCycle: BillingCycle;
   notes: {
     userId: string;

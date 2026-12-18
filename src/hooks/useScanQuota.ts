@@ -29,6 +29,10 @@ function getNextMonthResetLabel(date = new Date()): string {
 }
 
 function getStorageKey(uid?: string): string {
+  return `folicue_scan_quota_${uid || 'guest'}`;
+}
+
+function getLegacyStorageKey(uid?: string): string {
   return `floravia_scan_quota_${uid || 'guest'}`;
 }
 
@@ -37,7 +41,15 @@ function readStoredCount(uid?: string): number {
   const key = getStorageKey(uid);
 
   try {
-    const raw = localStorage.getItem(key);
+    let raw = localStorage.getItem(key);
+    if (!raw) {
+      const legacyRaw = localStorage.getItem(getLegacyStorageKey(uid));
+      if (legacyRaw) {
+        raw = legacyRaw;
+        localStorage.setItem(key, legacyRaw);
+        localStorage.removeItem(getLegacyStorageKey(uid));
+      }
+    }
     if (!raw) return 0;
     const parsed: Partial<StoredScanQuota> = JSON.parse(raw);
     if (parsed.month === currentMonth && typeof parsed.count === 'number' && parsed.count >= 0) {
@@ -65,10 +77,10 @@ export function useScanQuota() {
   useEffect(() => {
     syncFromStorage();
 
-    window.addEventListener('floravia_scan_quota_changed', syncFromStorage);
+    window.addEventListener('folicue_scan_quota_changed', syncFromStorage);
     window.addEventListener('storage', syncFromStorage);
     return () => {
-      window.removeEventListener('floravia_scan_quota_changed', syncFromStorage);
+      window.removeEventListener('folicue_scan_quota_changed', syncFromStorage);
       window.removeEventListener('storage', syncFromStorage);
     };
   }, [syncFromStorage]);
@@ -80,12 +92,30 @@ export function useScanQuota() {
 
     let fetchPromise = cloudQuotaFetchCache.get(`${uid}:${currentMonth}`);
     if (!fetchPromise) {
-      fetchPromise = getUserScanQuota(uid).then((cloudQuota) => {
+      fetchPromise = (async () => {
+        try {
+          if (user && typeof user.getIdToken === 'function') {
+            const token = await user.getIdToken();
+            const res = await fetch('/api/gemini/quota', {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (res.ok) {
+              const serverQuota = await res.json();
+              if (serverQuota && serverQuota.month === currentMonth && typeof serverQuota.used === 'number') {
+                return serverQuota.used as number;
+              }
+            }
+          }
+        } catch {
+          // Fallback to Firestore client read below
+        }
+
+        const cloudQuota = await getUserScanQuota(uid);
         if (cloudQuota && cloudQuota.month === currentMonth) {
           return cloudQuota.count;
         }
         return null;
-      });
+      })();
       cloudQuotaFetchCache.set(`${uid}:${currentMonth}`, fetchPromise);
     }
 
@@ -108,7 +138,7 @@ export function useScanQuota() {
             void saveUserScanQuota(currentMonth, authoritative);
           }
           setUsed(authoritative);
-          window.dispatchEvent(new CustomEvent('floravia_scan_quota_changed'));
+          window.dispatchEvent(new CustomEvent('folicue_scan_quota_changed'));
         }
       } else if (localCount > 0) {
         // First sync from local to cloud if Firestore has no record for this month yet

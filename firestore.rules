@@ -70,9 +70,10 @@ service cloud.firestore {
           'source',
           'imageUrl',
           'predictedNeeds',
+          'galleryImages',
           'createdAt'
         ])
-        && (data.keys().size() >= 4 && data.keys().size() <= 11)
+        && (data.keys().size() >= 4 && data.keys().size() <= 12)
         && data.userId == request.auth.uid
         && data.name is string && data.name.size() > 0 && data.name.size() <= 200
         && (!('nickname' in data) || (data.nickname == null || (data.nickname is string && data.nickname.size() <= 100)))
@@ -83,7 +84,8 @@ service cloud.firestore {
         && (!('assessmentStatus' in data) || (data.assessmentStatus is string && data.assessmentStatus in ['assessed', 'unassessed']))
         && (!('source' in data) || (data.source is string && data.source in ['guide', 'scan', 'manual']))
         && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 1000000))
-        && (!('predictedNeeds' in data) || (data.predictedNeeds is map && data.predictedNeeds.keys().size() <= 20));
+        && (!('predictedNeeds' in data) || (data.predictedNeeds is map && data.predictedNeeds.keys().size() <= 20))
+        && (!('galleryImages' in data) || (data.galleryImages is list && data.galleryImages.size() <= 20));
     }
 
     match /plants/{plantId} {
@@ -91,7 +93,20 @@ service cloud.firestore {
       allow update: if isSignedIn() && existing().userId == request.auth.uid
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasAny(['healthScore', 'mood', 'updatedAt', 'nickname']);
+        && incoming().diff(existing()).affectedKeys().hasAny([
+          'healthScore',
+          'mood',
+          'updatedAt',
+          'nickname',
+          'galleryImages',
+          'growthHistory',
+          'fertilizerLogs',
+          'fertilizerIntervalDays'
+        ])
+        && (!('galleryImages' in incoming()) || (incoming().galleryImages is list && incoming().galleryImages.size() <= 20))
+        && (!('growthHistory' in incoming()) || (incoming().growthHistory is list && incoming().growthHistory.size() <= 100))
+        && (!('fertilizerLogs' in incoming()) || (incoming().fertilizerLogs is list && incoming().fertilizerLogs.size() <= 100))
+        && (!('fertilizerIntervalDays' in incoming()) || (incoming().fertilizerIntervalDays == null || (incoming().fertilizerIntervalDays is number && incoming().fertilizerIntervalDays > 0 && incoming().fertilizerIntervalDays <= 365)));
       allow delete: if isSignedIn() && existing().userId == request.auth.uid;
       allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
@@ -156,6 +171,16 @@ service cloud.firestore {
         (incoming().keys().hasOnly(['fcmToken']) && (incoming().fcmToken == null || incoming().fcmToken is string)) ||
         isValidUserDoc(incoming())
       );
+
+      match /appState/{stateId} {
+        allow read: if isSignedIn() && request.auth.uid == userId;
+        allow create, update: if isSignedIn()
+          && request.auth.uid == userId
+          && isValidId(stateId)
+          && incoming().userId == request.auth.uid
+          && incoming().keys().size() <= 15;
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
     }
 
     function isValidCareLogCreate(data) {

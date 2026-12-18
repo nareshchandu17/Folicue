@@ -27,6 +27,7 @@ import {
 } from './src/server/geminiService';
 import { authenticateUser, type AuthenticatedUser } from './src/server/authMiddleware';
 import { rateLimitMutation } from './src/server/rateLimiter';
+import { checkUserScanQuota, consumeUserScanQuota } from './src/server/scanQuotaService';
 import { communityRouter } from './src/server/communityRoutes';
 
 // Extend Express Request interface for raw body and auth user
@@ -208,6 +209,46 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
+  const newsletterSubscribers = new Set<string>();
+  const newsletterRateLimiter = rateLimitMutation({
+    scope: 'newsletter-subscribe',
+    maxRequests: 5,
+    windowMs: 60 * 60 * 1000,
+  });
+
+  app.post('/api/newsletter/subscribe', newsletterRateLimiter, async (req, res) => {
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!rawEmail || rawEmail.length > 160 || !emailPattern.test(rawEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    newsletterSubscribers.add(rawEmail);
+
+    if (firebaseAdmin?.adminDb) {
+      try {
+        await firebaseAdmin.adminDb
+          .collection('newsletterSubscribers')
+          .doc(rawEmail)
+          .set(
+            {
+              email: rawEmail,
+              source: 'landing_page',
+              subscribedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          );
+      } catch (err) {
+        console.warn('Could not persist newsletter subscriber to Firestore:', err);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Subscribed! Seasonal care notes will be sent to ${rawEmail}.`,
+    });
+  });
+
   // ==========================================
   // Server-Side Gemini Intelligence Endpoints
   // ==========================================
@@ -219,13 +260,35 @@ messaging.onBackgroundMessage((payload) => {
 
   app.use('/api/gemini', authenticateUser, geminiRateLimiter);
 
+  app.get('/api/gemini/quota', async (req, res) => {
+    try {
+      const quota = await checkUserScanQuota(req.user!.uid);
+      res.json(quota);
+    } catch (err: any) {
+      console.error('Failed to read scan quota:', err);
+      res.status(500).json({ error: 'Failed to retrieve monthly scan quota.' });
+    }
+  });
+
   app.post('/api/gemini/analyze', async (req, res) => {
     try {
       const { image } = req.body;
       if (!image) {
         return res.status(400).json({ error: 'Image data is required for analysis.' });
       }
+      const quota = await checkUserScanQuota(req.user!.uid);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          error: `Monthly scan limit reached (${quota.used}/${quota.limit}). Upgrade to Grower for 30 scans per month.`,
+          code: 'SCAN_QUOTA_EXCEEDED',
+          used: quota.used,
+          limit: quota.limit,
+          remaining: 0,
+          isPro: quota.isPro,
+        });
+      }
       const result = await serverAnalyzePlantImage(image);
+      await consumeUserScanQuota(req.user!.uid);
       res.json(result);
     } catch (err: any) {
       console.error('Gemini image analysis error:', err);
@@ -239,7 +302,19 @@ messaging.onBackgroundMessage((payload) => {
       if (!image) {
         return res.status(400).json({ error: 'Image data is required for diagnosis.' });
       }
+      const quota = await checkUserScanQuota(req.user!.uid);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          error: `Monthly scan limit reached (${quota.used}/${quota.limit}). Upgrade to Grower for 30 scans per month.`,
+          code: 'SCAN_QUOTA_EXCEEDED',
+          used: quota.used,
+          limit: quota.limit,
+          remaining: 0,
+          isPro: quota.isPro,
+        });
+      }
       const result = await serverDiagnosePlantDisease(image);
+      await consumeUserScanQuota(req.user!.uid);
       res.json(result);
     } catch (err: any) {
       console.error('Gemini plant diagnosis error:', err);

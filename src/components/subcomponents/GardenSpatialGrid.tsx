@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { loadUserAppState, saveUserAppState } from '../../services/userStateDb';
 import { 
   Sun, 
   Moon, 
@@ -215,12 +216,16 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
     return list;
   }, [userPlants, appPlants]);
 
-  // Load layout from localStorage on preset change
+  // Load layout from Firestore (with localStorage cache fallback) on preset change
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(`floravia_layout_${selectedPresetId}`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
+    let cancelled = false;
+    void loadUserAppState<{
+      placedPlants?: PlacedPlant[];
+      growLights?: typeof growLights;
+      humidifiers?: typeof humidifiers;
+    }>(`gardenLayout_${selectedPresetId}`, `floravia_layout_${selectedPresetId}`).then((parsed) => {
+      if (cancelled) return;
+      if (parsed && (Array.isArray(parsed.placedPlants) || Array.isArray(parsed.growLights) || Array.isArray(parsed.humidifiers))) {
         if (Array.isArray(parsed.placedPlants)) {
           setPlacedPlants(parsed.placedPlants);
         }
@@ -232,36 +237,37 @@ export const GardenSpatialGrid: React.FC<GardenSpatialGridProps> = ({
         }
         return;
       }
-    } catch (e) {
-      console.warn('Failed to load spatial layout from localStorage', e);
-    }
 
-    // Initial default placement if empty
-    if (availablePlants.length > 0) {
-      const initial: PlacedPlant[] = [];
-      if (availablePlants[0]) initial.push({ ...availablePlants[0], row: 0, col: 2, placedAt: Date.now() });
-      if (availablePlants[1]) initial.push({ ...availablePlants[1], row: 1, col: 4, placedAt: Date.now() });
-      if (availablePlants[2]) initial.push({ ...availablePlants[2], row: 3, col: 1, placedAt: Date.now() });
-      setPlacedPlants(initial);
-      setGrowLights([]);
-      setHumidifiers([]);
-    }
+      // Initial default placement if empty
+      if (availablePlants.length > 0) {
+        const initial: PlacedPlant[] = [];
+        if (availablePlants[0]) initial.push({ ...availablePlants[0], row: 0, col: 2, placedAt: Date.now() });
+        if (availablePlants[1]) initial.push({ ...availablePlants[1], row: 1, col: 4, placedAt: Date.now() });
+        if (availablePlants[2]) initial.push({ ...availablePlants[2], row: 3, col: 1, placedAt: Date.now() });
+        setPlacedPlants(initial);
+        setGrowLights([]);
+        setHumidifiers([]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedPresetId, availablePlants]);
 
   // Save layout helper
   const saveCurrentLayout = (plants: PlacedPlant[], lights: typeof growLights, hums: typeof humidifiers) => {
-    try {
-      localStorage.setItem(`floravia_layout_${selectedPresetId}`, JSON.stringify({
+    void saveUserAppState(
+      `gardenLayout_${selectedPresetId}`,
+      {
         placedPlants: plants,
         growLights: lights,
         humidifiers: hums,
         updatedAt: Date.now()
-      }));
-      setLayoutSavedToast(true);
-      setTimeout(() => setLayoutSavedToast(false), 2200);
-    } catch (e) {
-      console.warn('Could not save layout', e);
-    }
+      },
+      `floravia_layout_${selectedPresetId}`
+    );
+    setLayoutSavedToast(true);
+    setTimeout(() => setLayoutSavedToast(false), 2200);
   };
 
   // Determine light level of a cell given the room preset, time of day, and placed grow lights

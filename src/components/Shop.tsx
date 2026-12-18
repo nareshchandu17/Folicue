@@ -1,12 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Star, Check, Sparkles, Filter, ShieldCheck, Tag, PackageOpen } from 'lucide-react';
 import { ShopItem } from '../types/botanical';
 import { EmptyState } from './EmptyState';
+import { loadUserAppState, saveUserAppState } from '../services/userStateDb';
 
 export const Shop: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [cartItems, setCartItems] = useState<string[]>([]);
+  const [cartItems, setCartItems] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('folicue_shop_cart');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadUserAppState<string[]>('shopCart', 'folicue_shop_cart').then((savedCart) => {
+      if (!cancelled && Array.isArray(savedCart)) {
+        setCartItems(savedCart);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const items: ShopItem[] = [
     {
@@ -84,7 +105,9 @@ export const Shop: React.FC = () => {
     : items.filter(i => i.category === selectedCategory);
 
   const handleAddToCart = (item: ShopItem) => {
-    setCartItems([...cartItems, item.id]);
+    const next = [...cartItems, item.id];
+    setCartItems(next);
+    void saveUserAppState('shopCart', next, 'folicue_shop_cart');
     setSuccessToast(`Added "${item.name}" to cart!`);
     setTimeout(() => setSuccessToast(null), 3000);
   };

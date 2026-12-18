@@ -9,11 +9,11 @@ import { CanonicalPlanConfig } from '../types/payment';
 // Immutable Canonical Pricing Configuration (Single Source of Truth)
 export const CANONICAL_PLANS: CanonicalPlanConfig = {
   id: 'pro',
-  name: 'Folicue Pro Plan',
-  tagline: 'Unlimited neural diagnostics, turgor telemetry, and microclimate sync',
-  description: 'Full-spectrum plant pathology cures, cellular conductance telemetry, and continuous cloud sync',
+  name: 'Folicue Grower Plan',
+  tagline: '30 monthly leaf & disease scans, full recovery timelines, and microclimate sync',
+  description: 'Full-spectrum plant pathology cures, 30 monthly scans, and continuous cloud sync',
   features: [
-    'Unlimited Neural Vision Species Identification',
+    '30 Leaf & Disease Scans / Month',
     'Deep Cellular Diagnostics & Pathology Cures',
     'Live Turgor Pressure & Conductance Telemetry',
     'Full Foliar Progress Timeline Gallery',
@@ -37,9 +37,42 @@ export const CANONICAL_PLANS: CanonicalPlanConfig = {
   }
 };
 
+export const CANONICAL_NURSERY_PLAN: CanonicalPlanConfig = {
+  id: 'nursery',
+  name: 'Folicue Nursery Plan',
+  tagline: 'Built for nurseries, garden centers, and commercial plant caretakers',
+  description: 'Up to 5 staff seats, 30 monthly scans, zone health tracking, QR care cards, and GST invoices',
+  features: [
+    '30 Leaf & Disease Scans / Month',
+    'Up to 5 Staff Seats with Shared Greenhouse',
+    'Zone & Inventory Health Batch Tracking',
+    'Printable QR Care Sheets for Customer Pots',
+    'GST-Compliant Tax Invoices & Priority Support'
+  ],
+  pricing: {
+    monthly: {
+      amountINR: 1299,
+      amountPaiseINR: 129900,
+      amountUSD: 15.99,
+      periodDays: 30
+    },
+    yearly: {
+      amountINR: 11688,
+      amountPaiseINR: 1168800,
+      amountUSD: 139.99,
+      periodDays: 365
+    }
+  }
+};
+
+export const CANONICAL_PLAN_BY_TIER: Record<'pro' | 'nursery', CanonicalPlanConfig> = {
+  pro: CANONICAL_PLANS,
+  nursery: CANONICAL_NURSERY_PLAN,
+};
+
 // Schema for client order creation requests
 export const CreateOrderInputSchema = z.object({
-  planId: z.literal('pro'),
+  planId: z.enum(['pro', 'nursery']),
   billingCycle: z.enum(['monthly', 'yearly'])
 }).strict();
 

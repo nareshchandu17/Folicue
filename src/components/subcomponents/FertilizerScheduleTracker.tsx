@@ -33,6 +33,7 @@ import {
 import { createGoogleCalendarCareEvent } from '../../services/googleCalendar';
 import { useSubscription } from '../../hooks/useSubscription';
 import { useNotifications } from '../../hooks/useNotifications';
+import { loadUserAppState, saveUserAppState, updatePlantMetadataInDb } from '../../services/userStateDb';
 
 interface FertilizerScheduleTrackerProps {
   plant: DashboardPlant;
@@ -79,25 +80,22 @@ export const FertilizerScheduleTracker: React.FC<FertilizerScheduleTrackerProps>
   // Local log history state
   const [logs, setLogs] = useState<StoredFertilizerLog[]>([]);
 
-  // Load custom interval & logs from localStorage
+  // Load custom interval & logs from Firestore (with local cache fallback)
   useEffect(() => {
-    try {
-      const savedLogs = localStorage.getItem(`floravia_fert_logs_${plant.id}`);
-      if (savedLogs) {
-        setLogs(JSON.parse(savedLogs));
-      } else {
-        setLogs([]);
-      }
+    let cancelled = false;
+    void loadUserAppState<StoredFertilizerLog[]>(`fert_logs_${plant.id}`, `floravia_fert_logs_${plant.id}`).then((savedLogs) => {
+      if (cancelled) return;
+      setLogs(Array.isArray(savedLogs) ? savedLogs : []);
+    });
 
-      const savedInterval = localStorage.getItem(`floravia_fert_interval_${plant.id}`);
-      if (savedInterval) {
-        setCustomInterval(parseInt(savedInterval, 10));
-      } else {
-        setCustomInterval(undefined);
-      }
-    } catch (e) {
-      console.error('Error loading fertilizer logs', e);
-    }
+    void loadUserAppState<number>(`fert_interval_${plant.id}`, `floravia_fert_interval_${plant.id}`).then((savedInterval) => {
+      if (cancelled) return;
+      setCustomInterval(typeof savedInterval === 'number' && savedInterval > 0 ? savedInterval : undefined);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [plant.id]);
 
   // Derive active schedule
@@ -133,11 +131,8 @@ export const FertilizerScheduleTracker: React.FC<FertilizerScheduleTrackerProps>
 
     const updatedLogs = [newLog, ...logs];
     setLogs(updatedLogs);
-    try {
-      localStorage.setItem(`floravia_fert_logs_${plant.id}`, JSON.stringify(updatedLogs));
-    } catch (e) {
-      console.error('Error saving log', e);
-    }
+    void saveUserAppState(`fert_logs_${plant.id}`, updatedLogs, `floravia_fert_logs_${plant.id}`);
+    void updatePlantMetadataInDb(plant.id, { fertilizerLogs: updatedLogs });
 
     setJustFertilizedAnim(true);
     setTimeout(() => setJustFertilizedAnim(false), 2500);
@@ -153,11 +148,8 @@ export const FertilizerScheduleTracker: React.FC<FertilizerScheduleTrackerProps>
 
   const handleUpdateInterval = (days: number) => {
     setCustomInterval(days);
-    try {
-      localStorage.setItem(`floravia_fert_interval_${plant.id}`, days.toString());
-    } catch (e) {
-      console.error('Error saving interval', e);
-    }
+    void saveUserAppState(`fert_interval_${plant.id}`, days, `floravia_fert_interval_${plant.id}`);
+    void updatePlantMetadataInDb(plant.id, { fertilizerIntervalDays: days });
   };
 
   const [calendarSyncStatus, setCalendarSyncStatus] = useState<{

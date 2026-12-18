@@ -32,6 +32,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useNotifications } from '../hooks/useNotifications';
 import { useAuth } from '../hooks/useAuth';
 import { useSubscription } from '../hooks/useSubscription';
+import { loadUserAppState, saveUserAppState } from '../services/userStateDb';
 import { createGoogleCalendarCareEvent } from '../services/googleCalendar';
 import { getUserTimezone, getTimezoneDisplayOffset, getNextReminderOccurrence } from '../utils/timezone';
 import { getUserPlants, addCareLog, SavedPlant } from '../services/firebase';
@@ -180,13 +181,28 @@ export const RemindersView: React.FC = () => {
   const [syncToCal, setSyncToCal] = useState(true);
   const [reminderNotes, setReminderNotes] = useState('');
 
-  // Save to localStorage
+  const hasHydratedRemindersRef = React.useRef(false);
+
+  // Hydrate reminders from Firestore (with local cache fallback)
   useEffect(() => {
-    try {
-      localStorage.setItem('floravia_reminders', JSON.stringify(reminders));
-    } catch (e) {
-      console.error(e);
-    }
+    let cancelled = false;
+    hasHydratedRemindersRef.current = false;
+    void loadUserAppState<BotanicalReminder[]>('reminders', 'floravia_reminders').then((cloudReminders) => {
+      if (cancelled) return;
+      if (Array.isArray(cloudReminders)) {
+        setReminders(cloudReminders);
+      }
+      hasHydratedRemindersRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid]);
+
+  // Save to Firestore & localStorage cache
+  useEffect(() => {
+    if (!hasHydratedRemindersRef.current) return;
+    void saveUserAppState('reminders', reminders, 'floravia_reminders');
   }, [reminders]);
 
   // Load user's garden plants if authenticated

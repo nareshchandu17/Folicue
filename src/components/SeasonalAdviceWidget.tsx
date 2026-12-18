@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { loadUserAppState, saveUserAppState } from '../services/userStateDb';
 import { 
   Calendar, 
   MapPin, 
@@ -60,13 +61,15 @@ export const SeasonalAdviceWidget: React.FC<SeasonalAdviceWidgetProps> = ({
   const [activePlantingTab, setActivePlantingTab] = useState<'all' | 'vegetable' | 'flower' | 'herb'>('all');
   const [isLocationModalOpen, setIsLocationModalOpen] = useState<boolean>(false);
 
-  // Load checked tasks from local storage
+  // Load checked tasks from Firestore (with local cache fallback)
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_CHECKED);
-      if (saved) {
-        setCheckedTasks(JSON.parse(saved));
+    let cancelled = false;
+    void loadUserAppState<Record<string, boolean>>('seasonalCheckedTasks', STORAGE_KEY_CHECKED).then((saved) => {
+      if (!cancelled && saved && typeof saved === 'object') {
+        setCheckedTasks(saved);
       }
+    });
+    try {
       const savedLat = localStorage.getItem(STORAGE_KEY_CUSTOM_LAT);
       const savedCity = localStorage.getItem(STORAGE_KEY_CUSTOM_CITY);
       if (savedLat) setLatitude(parseFloat(savedLat));
@@ -74,6 +77,9 @@ export const SeasonalAdviceWidget: React.FC<SeasonalAdviceWidgetProps> = ({
     } catch {
       // Ignore storage errors
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Sync with current plant weather insight if available
@@ -139,11 +145,7 @@ export const SeasonalAdviceWidget: React.FC<SeasonalAdviceWidgetProps> = ({
   const handleToggleTask = (taskId: string) => {
     const updated = { ...checkedTasks, [taskId]: !checkedTasks[taskId] };
     setCheckedTasks(updated);
-    try {
-      localStorage.setItem(STORAGE_KEY_CHECKED, JSON.stringify(updated));
-    } catch {
-      // Ignore storage errors
-    }
+    void saveUserAppState('seasonalCheckedTasks', updated, STORAGE_KEY_CHECKED);
   };
 
   // Determine active date (allowing simulated seasons)

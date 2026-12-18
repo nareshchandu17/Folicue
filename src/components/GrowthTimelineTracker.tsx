@@ -26,6 +26,7 @@ import {
 import { DashboardPlant, GrowthMeasurement } from '../types/botanical';
 import { useSubscription } from '../hooks/useSubscription';
 import { useNotifications } from '../hooks/useNotifications';
+import { loadUserAppState, saveUserAppState, updatePlantMetadataInDb } from '../services/userStateDb';
 
 interface GrowthTimelineTrackerProps {
   plant: DashboardPlant;
@@ -61,27 +62,27 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
 
   const storageKey = `floravia_growth_${plant.id}`;
 
-  // Load from localStorage or plant history
+  // Load from Firestore / plant history (with local cache fallback)
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMeasurements(parsed);
-          return;
-        }
-      }
-    } catch {
-      // Fallback
+    let cancelled = false;
+    if (plant.growthHistory && plant.growthHistory.length > 0) {
+      setMeasurements(plant.growthHistory);
+      return;
     }
 
-    const initial = plant.growthHistory && plant.growthHistory.length > 0 
-      ? plant.growthHistory 
-      : [];
-    
-    setMeasurements(initial);
-  }, [plant.id]);
+    void loadUserAppState<GrowthMeasurement[]>(`growth_${plant.id}`, storageKey).then((saved) => {
+      if (cancelled) return;
+      if (Array.isArray(saved) && saved.length > 0) {
+        setMeasurements(saved);
+      } else {
+        setMeasurements([]);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [plant.id, plant.growthHistory, storageKey]);
 
   // Set default date when opening add form
   useEffect(() => {
@@ -103,14 +104,11 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
     }
   }, [isAdding, unit, measurements]);
 
-  // Sync back to storage & callback
+  // Sync back to Firestore, local cache & callback
   const persistMeasurements = (updated: GrowthMeasurement[]) => {
     setMeasurements(updated);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Could not persist growth measurements:', e);
-    }
+    void saveUserAppState(`growth_${plant.id}`, updated, storageKey);
+    void updatePlantMetadataInDb(plant.id, { growthHistory: updated });
     if (onGrowthUpdated) {
       onGrowthUpdated(updated);
     }

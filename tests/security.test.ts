@@ -163,4 +163,36 @@ describe('Phase 1 P0 Security Hardening', () => {
     expect(throttled.status).toBe(429);
     expect(Number(throttled.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
   });
+
+  it('enforces 5-scan monthly quota server-side on /api/gemini/analyze for free users', async () => {
+    const { clearServerScanQuotas, consumeUserScanQuota } = await import('../src/server/scanQuotaService');
+    clearServerScanQuotas();
+
+    firebaseAdmin.adminAuth = {
+      verifyIdToken: vi.fn(async () => ({
+        uid: 'free-quota-user-1',
+        email: 'free@folicue.ai',
+        email_verified: true,
+      })),
+    } as any;
+
+    for (let i = 0; i < 5; i++) {
+      await consumeUserScanQuota('free-quota-user-1');
+    }
+
+    const blocked = await fetch(`${baseUrl}/api/gemini/analyze`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-mock-token',
+      },
+      body: JSON.stringify({ image: 'data:image/png;base64,abc' }),
+    });
+
+    expect(blocked.status).toBe(429);
+    const body = await blocked.json();
+    expect(body.code).toBe('SCAN_QUOTA_EXCEEDED');
+    expect(body.limit).toBe(5);
+    expect(body.used).toBe(5);
+  });
 });

@@ -36,9 +36,9 @@ export const FLORAVIA_PRO_PLAN: RazorpayPlan = {
   priceINRAnnual: CANONICAL_PRO_PLAN.priceINRAnnual,
   priceUSDMonthly: CANONICAL_PRO_PLAN.priceUSDMonthly,
   priceUSDAnnual: CANONICAL_PRO_PLAN.priceUSDAnnual,
-  description: 'Unlock 25 monthly plant scans, neural bio-signatures, and automated care sync',
+  description: 'Unlock 30 monthly plant scans, neural bio-signatures, and automated care sync',
   features: [
-    '25 Monthly Neural Vision Species Scans',
+    '30 Monthly Leaf & Disease Scans',
     'Deep Cellular Diagnostics & Pathology Cures',
     'Live Turgor Pressure & Conductance Telemetry',
     'Full Foliar Progress Timeline Gallery',
@@ -88,7 +88,7 @@ export const loadRazorpayScript = (): Promise<boolean> => {
  * Initiates order creation on the trusted backend with the user's auth token.
  */
 export async function createBackendOrder(params: {
-  planId: 'pro';
+  planId: 'pro' | 'nursery';
   billingCycle: BillingCycle;
   token: string;
 }): Promise<CreateOrderSuccessResponse> {
@@ -206,7 +206,7 @@ export async function launchRazorpayCheckout(options: {
     amount: options.order.amount,
     currency: options.order.currency,
     name: 'Folicue Botanical AI',
-    description: `Folicue Pro Plan (${options.order.billingCycle === 'yearly' ? 'Annual' : 'Monthly'})`,
+    description: `${options.order.planId === 'nursery' ? 'Folicue Nursery Plan' : 'Folicue Grower Plan'} (${options.order.billingCycle === 'yearly' ? 'Annual' : 'Monthly'})`,
     order_id: options.order.orderId,
     image: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=128&q=80',
     handler: (res) => {

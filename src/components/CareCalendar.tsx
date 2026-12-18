@@ -40,6 +40,7 @@ import { getUserTimezone, getTimezoneDisplayOffset } from '../utils/timezone';
 import { EmptyState } from './EmptyState';
 import { useSubscription } from '../hooks/useSubscription';
 import { useNotifications } from '../hooks/useNotifications';
+import { loadUserAppState, saveUserAppState } from '../services/userStateDb';
 
 export function getCurrentMonthLabel(date: Date = new Date()): string {
   return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -105,13 +106,28 @@ export const CareCalendar: React.FC = () => {
   const [syncToGoogleCalOnAdd, setSyncToGoogleCalOnAdd] = useState(true);
   const [isAddingWithSync, setIsAddingWithSync] = useState(false);
 
-  // Save events to local storage
+  const hasHydratedCareEventsRef = React.useRef(false);
+
+  // Hydrate events from Firestore (with local cache fallback)
   useEffect(() => {
-    try {
-      localStorage.setItem('floravia_care_events', JSON.stringify(events));
-    } catch (e) {
-      console.error(e);
-    }
+    let cancelled = false;
+    hasHydratedCareEventsRef.current = false;
+    void loadUserAppState<CareCalendarEvent[]>('careEvents', 'floravia_care_events').then((cloudEvents) => {
+      if (cancelled) return;
+      if (Array.isArray(cloudEvents)) {
+        setEvents(cloudEvents);
+      }
+      hasHydratedCareEventsRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid]);
+
+  // Persist events to Firestore & local cache
+  useEffect(() => {
+    if (!hasHydratedCareEventsRef.current) return;
+    void saveUserAppState('careEvents', events, 'floravia_care_events');
   }, [events]);
 
   // Check if calendar token is present in memory

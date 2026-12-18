@@ -14,6 +14,7 @@ import {
 } from '../types/payment';
 import { 
   CANONICAL_PLANS, 
+  CANONICAL_PLAN_BY_TIER,
   CreateOrderInputSchema, 
   VerifyPaymentInputSchema,
   RazorpayWebhookEvent
@@ -69,14 +70,14 @@ export function getRazorpayClient(): Razorpay | null {
 export async function createPaymentOrder(params: {
   userId: string;
   userEmail: string;
-  planId: 'pro';
+  planId: 'pro' | 'nursery';
   billingCycle: BillingCycle;
 }): Promise<{
   orderId: string;
   amount: number;       // in paise
   currency: 'INR';
   keyId: string;
-  planId: 'pro';
+  planId: 'pro' | 'nursery';
   billingCycle: BillingCycle;
   notes: Record<string, string>;
 }> {
@@ -93,7 +94,8 @@ export async function createPaymentOrder(params: {
   }
 
   const { planId, billingCycle } = validation.data;
-  const pricingConfig = CANONICAL_PLANS.pricing[billingCycle];
+  const planConfig = CANONICAL_PLAN_BY_TIER[planId];
+  const pricingConfig = planConfig.pricing[billingCycle];
   const amountPaise = pricingConfig.amountPaiseINR;
   const amountMajor = pricingConfig.amountINR;
 
@@ -105,9 +107,9 @@ export async function createPaymentOrder(params: {
   const notes: Record<string, string> = {
     userId: params.userId,
     userEmail: params.userEmail,
-    planId: 'pro',
+    planId,
     billingCycle: String(billingCycle),
-    platform: 'floravia_web'
+    platform: 'folicue_web'
   };
 
   const razorpay = getRazorpayClient();
@@ -157,7 +159,7 @@ export async function createPaymentOrder(params: {
               amount: reusable.amountPaise,
               currency: 'INR',
               keyId,
-              planId: 'pro',
+              planId,
               billingCycle: reusable.billingCycle,
               notes
             };
@@ -190,8 +192,8 @@ export async function createPaymentOrder(params: {
     userId: params.userId,
     userEmail: params.userEmail,
     orderId: razorpayOrderId,
-    planId: 'pro',
-    planName: CANONICAL_PLANS.name,
+    planId,
+    planName: planConfig.name,
     billingCycle,
     amount: amountMajor,
     amountPaise,
@@ -220,7 +222,7 @@ export async function createPaymentOrder(params: {
     amount: amountPaise,
     currency: 'INR',
     keyId,
-    planId: 'pro',
+    planId,
     billingCycle,
     notes
   };
@@ -351,8 +353,9 @@ export async function verifyPayment(params: {
 
   // 5. Update Transaction State Machine -> 'captured'
   const billingCycle = transaction?.billingCycle || 'yearly';
-  const planTier = transaction?.planId || 'pro';
-  const amount = transaction?.amount || (billingCycle === 'yearly' ? 1908 : 199);
+  const planTier = transaction?.planId === 'nursery' ? 'nursery' : 'pro';
+  const planConfig = CANONICAL_PLAN_BY_TIER[planTier];
+  const amount = transaction?.amount || planConfig.pricing[billingCycle].amountINR;
   const amountPaise = transaction?.amountPaise || amount * 100;
 
   const nowIso = new Date().toISOString();
@@ -367,7 +370,7 @@ export async function verifyPayment(params: {
     paymentId: razorpay_payment_id,
     signature: razorpay_signature,
     planId: planTier,
-    planName: CANONICAL_PLANS.name,
+    planName: planConfig.name,
     billingCycle,
     amount,
     amountPaise,
@@ -383,8 +386,8 @@ export async function verifyPayment(params: {
   // 6. Grant Server-Authoritative Subscription Entitlement
   const newSubscription: UserSubscriptionState = {
     status: 'active',
-    planId: 'pro',
-    planName: CANONICAL_PLANS.name,
+    planId: planTier,
+    planName: planConfig.name,
     billingCycle,
     paymentId: razorpay_payment_id,
     orderId: razorpay_order_id,

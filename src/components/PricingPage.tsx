@@ -109,7 +109,7 @@ const PLANS: PlanSpec[] = [
     footnote: 'Includes GST invoice · Up to 5 staff seats',
     includedHeading: 'Everything in Grower, plus:',
     highlights: [
-      '500 bulk batch scans per month',
+      '30 leaf & disease scans per month',
       'Up to 5 staff seats with shared greenhouse',
       'Zone & inventory health batch tracking',
       'Printable QR care sheets for customer pots',
@@ -136,7 +136,7 @@ const COMPARISON_CATEGORIES: {
         hint: 'Resets on the 1st of each billing cycle',
         seed: '5 / month',
         grower: '30 / month',
-        nursery: '500 / month',
+        nursery: '30 / month',
       },
       {
         label: 'Live Specimen diagnostic reticles',
@@ -372,9 +372,11 @@ function CheckoutSheet({
       setStatusLabel('Creating secure Razorpay order...');
       const token = await user.getIdToken();
 
+      const targetPlanId = plan.id === 'nursery' ? 'nursery' : 'pro';
+
       // 1. Authoritative order creation on backend (/api/razorpay/create-order)
       const order = await createBackendOrder({
-        planId: 'pro',
+        planId: targetPlanId,
         billingCycle: billing,
         token,
       });
@@ -402,7 +404,7 @@ function CheckoutSheet({
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
-                planId: 'pro',
+                planId: targetPlanId,
                 planName: `Folicue ${plan.name}`,
                 amount: subtotal,
                 currency: 'INR',
