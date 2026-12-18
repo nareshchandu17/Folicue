@@ -1296,8 +1296,8 @@ export const Profile: React.FC<ProfileProps> = ({
                   {voiceAutoPlay ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-[var(--text-primary)]">AI Voice Speech Protocol</h4>
-                  <p className="text-[11px] text-[#5A6D57]">Automatically synthesize spoken responses using Gemini TTS in Voice Gardener mode.</p>
+                  <h4 className="text-sm font-bold text-[var(--text-primary)]">AI Voice Reply</h4>
+                  <p className="text-[11px] text-[#5A6D57]">Automatically read Sage's plant care answers aloud in voice mode.</p>
                 </div>
               </div>
 
@@ -1604,8 +1604,8 @@ export const Profile: React.FC<ProfileProps> = ({
               </div>
               <p className="text-xs text-[#425449] leading-relaxed max-w-lg">
                 {activeSub
-                  ? `25 monthly Gemini multimodal scans, Voice Gardener audio TTS, and longitudinal health memory active.`
-                  : `Free tier includes 5 scans per month. Upgrade to Folicue Pro for 25 monthly scans, AI diagnostics, and Voice Gardener.`}
+                  ? `30 monthly plant & disease scans, voice answers, and full plant health history active.`
+                  : `Seed plan includes 5 scans per month. Upgrade to Grower for 30 monthly scans, detailed disease checks, and voice answers.`}
               </p>
             </div>
 

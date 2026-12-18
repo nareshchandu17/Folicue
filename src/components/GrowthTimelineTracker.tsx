@@ -209,11 +209,11 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
                 Growth Timeline Tracker
               </h3>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EBF5EE] border border-[#D4E8DA] text-[#1B4332] font-mono font-bold uppercase">
-                Biometric Progression
+                Growth History
               </span>
             </div>
             <p className="text-[11px] text-[#4D5E54] font-ui mt-0.5">
-              Track vertical elongation & foliar milestone development
+              Track your plant&apos;s height and new leaf growth over time
             </p>
           </div>
         </div>

@@ -76,7 +76,7 @@ export const MicroclimateCard: React.FC<MicroclimateCardProps> = ({
       setLocalMisted(true);
       setTimeout(() => setLocalMisted(false), 2500);
     }
-    setActionFeedback("Foliar turgor restored via localized misting.");
+    setActionFeedback("Leaves refreshed with gentle misting.");
     setTimeout(() => setActionFeedback(null), 3500);
   };
 

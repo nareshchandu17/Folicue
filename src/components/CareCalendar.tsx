@@ -217,7 +217,7 @@ export const CareCalendar: React.FC = () => {
     if (pendingEvents.length === 0) {
       setCalendarToast({
         title: 'All Caught Up! ✨',
-        desc: 'All pending care tasks are already synchronized with your Google Calendar.'
+        desc: 'All pending care tasks are already synced with your Google Calendar.'
       });
       setTimeout(() => setCalendarToast(null), 4000);
       return;
@@ -450,7 +450,7 @@ export const CareCalendar: React.FC = () => {
           <div className="flex items-center gap-2 flex-wrap mb-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[#2C4718] text-xs font-bold uppercase tracking-wider">
               <CalendarIcon className="w-3.5 h-3.5" />
-              Care Schedule & Neural Reminders
+              Care Schedule &amp; Smart Reminders
             </div>
             <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-mono text-[#2C4718]">
               <Globe className="w-3 h-3 text-[#2C4718]" />
@@ -558,7 +558,7 @@ export const CareCalendar: React.FC = () => {
           <div className="flex items-center gap-3 text-[#5A6D57]">
             <span className="flex items-center gap-1">
               <CalendarCheck2 className="w-3.5 h-3.5 text-[#2C4718]" />
-              <span><strong>{syncedCount}</strong> of <strong>{events.length}</strong> tasks synchronized</span>
+              <span><strong>{syncedCount}</strong> of <strong>{events.length}</strong> tasks synced</span>
             </span>
             <span>•</span>
             <span className="flex items-center gap-1 text-[#5A6D57]">
@@ -650,7 +650,7 @@ export const CareCalendar: React.FC = () => {
               <EmptyState
                 variant="dashed"
                 icon={CalendarIcon}
-                badge="Botanical Schedule"
+                badge="Plant Care Schedule"
                 title="No Care Tasks Scheduled"
                 description="Your care schedule is currently empty. Add custom tasks for watering, misting, fertilizing, or repotting — with direct push sync to Google Calendar."
                 action={{
@@ -803,7 +803,7 @@ export const CareCalendar: React.FC = () => {
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-5 shadow-lg space-y-3.5">
             <div className="flex items-center gap-2 text-amber-700 text-xs font-bold uppercase">
               <Sun className="w-4 h-4" />
-              <span>Microclimate Alert</span>
+              <span>Local Weather Tip</span>
             </div>
             <h4 className="text-sm font-bold text-[#202B26]">Summer Hydration Protocol</h4>
             <p className="text-xs text-[#425449] leading-relaxed">

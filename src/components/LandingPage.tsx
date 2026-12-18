@@ -106,8 +106,8 @@ const WORKFLOW_STEPS = [
   {
     num: '2',
     eyebrow: 'Step 02 • Vision Analysis',
-    title: 'Gemini Vision inspects leaf tissue',
-    desc: 'Our optical pipeline identifies plant taxonomy, evaluates image clarity first, and maps visible discoloration, lesions, or pest indicators.',
+    title: 'Folicue AI checks your leaf photo',
+    desc: 'Our smart scanner identifies your plant, checks photo clarity first, and spots discoloration, spots, or pest signs.',
   },
   {
     num: '3',
@@ -252,7 +252,7 @@ const FAQ_ITEMS = [
     tagClass: 'bg-[#FFF0DC] text-[#2C4718]',
     question: 'Does Folicue work for both indoor houseplants and outdoor gardens?',
     answer:
-      'Yes. Gemini Vision recognizes thousands of indoor tropicals, succulents, bonsai, kitchen herbs, vegetables, and outdoor ornamentals—tailoring watering cadence, light intensity, and soil aeration to each specific plant family.',
+      'Yes. Folicue AI recognizes thousands of indoor plants, succulents, bonsai, kitchen herbs, vegetables, and outdoor plants—tailoring watering, light, and soil tips to each plant.',
   },
   {
     id: 4,
@@ -1951,7 +1951,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
               <div className="hero-fade inline-flex items-center gap-2.5 bg-[#FEFEFE]/85 backdrop-blur-sm border border-[#E8EFEC] px-4 py-1.5 rounded-full shadow-soft">
                 <span className="w-2 h-2 rounded-full bg-[#327A49] animate-pulse" />
                 <span className="text-[12px] font-semibold tracking-[0.04em] text-[#2C4718]">
-                  Powered by Gemini Vision Intelligence
+                  Powered by Folicue AI
                 </span>
               </div>
 
@@ -2259,8 +2259,8 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
               Diagnose your plant in seconds.
             </h2>
             <p className="text-[15.5px] text-[#202B26]/70 leading-relaxed">
-              Upload a clear photo of an affected leaf or whole plant. Gemini Vision will identify
-              the species, evaluate visible health signals, and generate a structured care report.
+              Upload a clear photo of an affected leaf or whole plant. Folicue AI will identify
+              the plant, check visible health signs, and create a simple care report.
             </p>
           </div>
 
@@ -2451,7 +2451,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                 onClick={handleAnalyze}
                 className="w-full bg-[#2C4718] text-[#FEFEFE] py-4 px-6 rounded-full text-[15px] font-semibold hover:bg-[#2C4718]/90 shadow-float flex items-center justify-center gap-2.5 disabled:opacity-60"
               >
-                <span>{isScanning ? 'Analyzing Plant...' : 'Analyze Plant with Gemini AI'}</span>
+                <span>{isScanning ? 'Analyzing Plant...' : 'Scan Plant'}</span>
                 <svg
                   viewBox="0 0 20 20"
                   fill="none"
@@ -2513,7 +2513,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                   </div>
                   <div className="max-w-md space-y-2">
                     <h3 className="font-display text-[22px] font-medium text-[#202B26]">
-                      Your Botanical Diagnostic Dossier
+                      Your Plant Health Report
                     </h3>
                     <p className="text-[14.5px] text-[#202B26]/70 leading-relaxed">
                       Upload a photo on the left or pick a sample specimen to receive species
@@ -2622,7 +2622,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5E52]">
-                          Biometric Health Score
+                          Plant Health Score
                         </span>
                         <div className="flex items-baseline gap-2 mt-0.5">
                           <span className="font-display text-[28px] leading-none text-[#202B26]">
@@ -3268,8 +3268,8 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                 </h2>
 
                 <p className="text-[15.5px] sm:text-[16.5px] text-[#FEFEFE]/80 max-w-xl leading-[1.68]">
-                  Upload a photograph in seconds. Folicue reads subtle leaf signals, identifies
-                  species with Gemini Vision, and hands you a calm, actionable recovery plan.
+                  Upload a photo in seconds. Folicue reads subtle leaf signs, identifies
+                  your plant with Folicue AI, and gives you a clear, simple recovery plan.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3.5 pt-2">
@@ -3322,7 +3322,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                   </div>
                   <div>
                     <span className="block font-display text-[20px] sm:text-[22px] font-medium text-[#FEFEFE]">
-                      Gemini AI
+                      Folicue AI
                     </span>
                     <span className="block text-[11.5px] text-[#FEFEFE]/65 mt-0.5">
                       Vision pathology
@@ -3401,7 +3401,7 @@ export default function LandingPage(_props: { onSignIn?: () => void } = {}) {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div className="inline-flex items-center gap-2 bg-[#FEFEFE] border border-[#E8EFEC] px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[#327A49] shadow-soft">
                     <span className="w-2 h-2 rounded-full bg-[#327A49] animate-pulse" />
-                    <span>Gemini Vision Online</span>
+                    <span>Folicue AI Ready</span>
                   </div>
                   <span className="inline-flex items-center gap-1.5 bg-[#FEFEFE]/70 border border-[#E8EFEC] px-3.5 py-1.5 rounded-full text-[12px] font-medium text-[#4B5E52]">
                     Crafted for living spaces

@@ -10,16 +10,16 @@ import { CanonicalPlanConfig } from '../types/payment';
 export const CANONICAL_PLANS: CanonicalPlanConfig = {
   id: 'pro',
   name: 'Folicue Grower Plan',
-  tagline: '30 monthly leaf & disease scans, full recovery timelines, and microclimate sync',
-  description: 'Full-spectrum plant pathology cures, 30 monthly scans, and continuous cloud sync',
+  tagline: '30 monthly leaf & disease scans, full recovery timelines, and local weather alerts',
+  description: 'Detailed disease checks, 30 monthly scans, and saved plant history across devices',
   features: [
     '30 Leaf & Disease Scans / Month',
-    'Deep Cellular Diagnostics & Pathology Cures',
-    'Live Turgor Pressure & Conductance Telemetry',
-    'Full Foliar Progress Timeline Gallery',
-    'Unlimited Garden Plant Cloud Sync',
-    '24/7 Sage AI Botanical Persona Memory',
-    'Automated 2-way Google Calendar Schedule Push'
+    'Detailed Disease Checks & Recovery Plans',
+    'Watering & Leaf Health Stats',
+    'Unlimited Leaf Photo Timeline',
+    'Saved Plant History Across Devices',
+    '24/7 Sage Plant Helper Chat',
+    '1-Click Google Calendar Care Sync'
   ],
   pricing: {
     monthly: {

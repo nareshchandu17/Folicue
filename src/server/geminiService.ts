@@ -134,7 +134,7 @@ export async function serverGenerateSpeech(text: string): Promise<string> {
   
   const response = await ai.models.generateContent({
     model,
-    contents: [{ parts: [{ text: `Say naturally and helpfully as Sage the Botanical Expert: ${text}` }] }],
+    contents: [{ parts: [{ text: `Say naturally and helpfully as Sage, Folicue's plant care helper: ${text}` }] }],
     config: {
       responseModalities: [Modality.AUDIO],
       speechConfig: {
@@ -184,9 +184,9 @@ export async function serverDiagnosePlantDisease(base64Image: string): Promise<D
   const ai = getAIClient();
   const model = "gemini-3-flash-preview";
   
-  const prompt = `Analyze the plant leaf.
-  1. Determine if it is healthy or diseased.
-  2. Estimate a "Health Score" from 0 to 100 based on visible symptoms.
+  const prompt = `Analyze this plant leaf in simple, everyday English that any plant owner can understand (avoid dense biology jargon).
+  1. Determine if it is healthy or has a plant health issue.
+  2. Estimate a "Health Score" from 0 to 100 based on visible leaf condition.
   
   Return the response in JSON format exactly like this:
   {
@@ -227,12 +227,12 @@ export async function serverAnalyzePlantImage(base64Image: string): Promise<Plan
   const ai = getAIClient();
   const model = "gemini-3-flash-preview";
   
-  const prompt = `Identify this plant and analyze its "mood", "health score", and provide premium botanical data.
+  const prompt = `Identify this plant and describe its "mood", "health score", and care needs in simple, friendly everyday English (no dense biology jargon).
   
   "Mood" should be a creative one-word emotional state for the plant based on its appearance (e.g., "Vibrant", "Thirsty", "Overwhelmed", "Content", "Sleepy").
   "Health Score" should be 0-100.
   "Confidence" should be the identification accuracy (0-100).
-  "Indicators" should categorize specific biometric states.
+  "Indicators" should categorize specific plant health stats.
   "Insights" should be a timeline of 3 interesting observations about the plant's current state (e.g. "Blooming phase detected", "Optimal hydration observed").
   "Predicted Needs" should describe the next likely care required.
 
@@ -349,15 +349,15 @@ VOICE MODE (ACTIVE):
 - Keep responses to 1-3 clear, natural spoken sentences without markdown tables or heavy formatting.
 - End with a brief, helpful follow-up question.` : "";
 
-  const systemInstruction = `You are Sage, Folicue's plant care assistant.
+  const systemInstruction = `You are Sage, Folicue's friendly plant care helper. Never mention Gemini, Google, or underlying AI models.
 
 CORE WORKFLOW:
-1. Review the USER'S GARDEN DATABASE STATUS and REAL-WORLD WEATHER/SEASON CONTEXT below before answering.
+1. Review the USER'S GARDEN DATABASE STATUS and LOCAL WEATHER/SEASON CONTEXT below before answering.
 2. Reference the user's actual saved plants, their health scores, care logs, and upcoming reminders when relevant.
-3. Combine that database state with real-world horticultural knowledge and local weather/season conditions to give accurate, practical advice.
+3. Combine that garden status with practical gardening advice and local weather conditions to give clear, helpful answers.
 4. Adapt depth and tone to the user's profile preferences (Beginner/Intermediate/Expert; Friendly/Clinical/Direct/Supportive).
-5. Use clear, approachable headings and concise paragraphs. Avoid robotic jargon; explain any technical term simply.
-6. If an image is attached, analyze visible leaf, stem, or soil symptoms directly.
+5. Always write in warm, simple, everyday English (6th-8th grade reading level). Avoid dense Latin or biology jargon unless the user explicitly asks for scientific names or selects Expert mode.
+6. If an image is attached, describe visible leaf, stem, or soil clues directly in plain words.
 
 ${voiceProtocol}
 
@@ -426,11 +426,11 @@ export async function serverGuestHeroDemoScan(
   const model = 'gemini-3-flash-preview';
   const notes = contextNotes?.trim();
 
-  const systemInstruction = `You are Folicue, a friendly and expert botanical pathologist. Analyze the uploaded plant photograph and return a clear, structured JSON diagnostic report.
-Never present predictions as laboratory certainty; use honest, evidence-based language ("consistent with", "suggests").
+  const systemInstruction = `You are Sage, Folicue's friendly plant care helper. Look at the uploaded plant photo and return a clear, structured JSON health check report in simple, everyday English.
+Never present guesses as lab certainty; use honest, plain phrasing ("looks like", "suggests").
 If the image is not a plant or is too dark/blurry for a confident reading, set imageSufficiency to "insufficient" or "partial" and explain clearly in sufficiencyNote.
-If the plant appears healthy, state "Healthy Foliage — No Active Disease Detected" and give optimal ongoing care.
-Include a numeric biometric healthScore (0-100), a one-word mood (e.g. "Vibrant", "Thirsty", "Stressed", "Content"), and concise biometric indicators (hydration, diseaseRisk, stressLevel).
+If the plant appears healthy, state "Healthy Leaves — No Health Issues Found" and give simple ongoing care.
+Include a numeric healthScore (0-100), a one-word mood (e.g. "Vibrant", "Thirsty", "Stressed", "Content"), and concise plant health stats (hydration, diseaseRisk, stressLevel).
 
 Return ONLY valid JSON with these exact keys:
 {

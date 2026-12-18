@@ -456,7 +456,7 @@ export const RemindersView: React.FC = () => {
 
   const deleteReminder = (id: string) => {
     setReminders(prev => prev.filter(r => r.id !== id));
-    notify('Reminder Removed', 'Botanical alarm deleted from local cache.', 'info');
+    notify('Reminder Removed', 'Care reminder deleted.', 'info');
   };
 
   return (
@@ -476,7 +476,7 @@ export const RemindersView: React.FC = () => {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold uppercase tracking-wider shadow-sm">
                 <Bell className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                <span>Botanical Neural Engine</span>
+                <span>Smart Care Reminders</span>
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#051c13] border border-emerald-500/20 text-emerald-200/80 text-[11px] font-mono">
                 <Globe className="w-3 h-3 text-cyan-400" />
@@ -596,7 +596,7 @@ export const RemindersView: React.FC = () => {
             <h3 className="text-sm font-bold text-white tracking-wide">Upcoming 7-Day Care Horizon</h3>
           </div>
           <span className="text-xs text-emerald-300/80 font-mono">
-            Synchronized with {getUserTimezone()}
+            Synced with {getUserTimezone()}
           </span>
         </div>
 
@@ -699,7 +699,7 @@ export const RemindersView: React.FC = () => {
 
           <div className="max-w-md space-y-2">
             <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-widest font-mono">
-              AUTOMATED CANOPY TELEMETRY
+              LIVE CARE REMINDERS
             </span>
             <h3 className="text-2xl font-bold text-white font-sans">
               No Recurring Care Cycles Found

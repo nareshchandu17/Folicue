@@ -329,7 +329,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     {mode === 'forgot-password' && 'Reset Password'}
                   </h3>
                   <p className="text-xs text-[var(--primary)]">
-                    Botanical Intelligence Platform
+                    Smart Plant Care Companion
                   </p>
                 </div>
               </div>

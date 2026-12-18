@@ -277,7 +277,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               className="absolute top-full left-0 mt-2 z-50 px-3 py-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-component)] shadow-[var(--shadow)] flex items-center gap-2 text-[var(--text-primary)] text-xs"
             >
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--primary)]" />
-              <span>Transcribing voice query with Gemini AI...</span>
+              <span>Listening to your voice question...</span>
             </motion.div>
           )}
 

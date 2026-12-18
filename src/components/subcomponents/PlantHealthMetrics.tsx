@@ -102,7 +102,7 @@ export const PlantHealthMetrics: React.FC<PlantHealthMetricsProps> = ({ healthSc
           </div>
           <div className="flex items-center justify-end gap-1.5 text-[9px] font-mono text-[#5A6D57] uppercase">
             <Activity className="w-3 h-3 text-[var(--primary)] animate-pulse" />
-            Live Biometric Sync
+            Live Plant Stats
           </div>
         </div>
       </div>
@@ -118,7 +118,7 @@ export const PlantHealthMetrics: React.FC<PlantHealthMetricsProps> = ({ healthSc
 
         <div className={`p-3 rounded-2xl border transition-all hover:scale-105 flex flex-col gap-2 ${getRiskColor(indicators.diseaseRisk)}`}>
           <div className="flex items-center justify-between">
-            <span className="text-[8px] uppercase tracking-widest font-black opacity-60">Pathology</span>
+            <span className="text-[8px] uppercase tracking-widest font-black opacity-60">Disease Risk</span>
             <AlertTriangle className="w-3.5 h-3.5" />
           </div>
           <span className="text-xs font-black uppercase tracking-tight">{indicators.diseaseRisk} Risk</span>
@@ -126,7 +126,7 @@ export const PlantHealthMetrics: React.FC<PlantHealthMetricsProps> = ({ healthSc
 
         <div className={`p-3 rounded-2xl border transition-all hover:scale-105 flex flex-col gap-2 ${getStressColor(indicators.stressLevel)}`}>
           <div className="flex items-center justify-between">
-            <span className="text-[8px] uppercase tracking-widest font-black opacity-60">Neural Stress</span>
+            <span className="text-[8px] uppercase tracking-widest font-black opacity-60">Plant Stress</span>
             <Zap className="w-3.5 h-3.5" />
           </div>
           <span className="text-xs font-black uppercase tracking-tight">{indicators.stressLevel}</span>

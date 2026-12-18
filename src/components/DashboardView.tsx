@@ -213,7 +213,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handleShare = async () => {
     const shareData = {
       title: `Floravia | ${currentPlant.name}`,
-      text: `Check out this botanical report for ${currentPlant.name} (${currentPlant.scientificName}) with a ${currentPlant.healthScore}% vigor score!`,
+      text: `Check out this plant health report for ${currentPlant.name} (${currentPlant.scientificName}) with a ${currentPlant.healthScore}% health score!`,
       url: window.location.href
     };
     try {
@@ -274,7 +274,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </span>
                 </div>
                 <h4 className="text-sm md:text-[16px] font-bold text-[#202B26] leading-tight">
-                  Dry Ambient Air in {currentPlant.weatherInsight.city}: Foliar Misting Recommended
+                  Dry Air in {currentPlant.weatherInsight.city}: Light Misting Recommended
                 </h4>
                 <p className="text-xs text-[#4D5E54] max-w-3xl leading-relaxed">
                   {dynamicCare.mistingRecommendation}
@@ -316,7 +316,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <span className="w-2 h-2 rounded-full bg-[var(--primary)]" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#1B4332]">
-              Botanical Sanctuary ({gardenPlants.length})
+              My Plants ({gardenPlants.length})
             </h3>
           </div>
 
@@ -459,7 +459,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 mb-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#EBF5EE] text-[#1B4332] border border-[#D4E8DA] flex items-center gap-1">
                   <Leaf className="w-3 h-3" />
-                  Botanical Identification
+                  Plant Identification
                 </span>
                 <span className="text-xs text-[#2C4718] font-mono font-bold">
                   {currentPlant.matchScore}% Match
@@ -541,7 +541,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <span className="text-[10px] text-[#4D5E54] uppercase font-bold block leading-none">
-                    Pathology
+                    Disease Risk
                   </span>
                   <span className="text-xs font-bold text-[#202B26] truncate block mt-1">
                     {currentPlant.pathologyRisk}
@@ -602,7 +602,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 onClick={handleShare}
                 className="py-2.5 px-3 rounded-xl bg-[var(--surface-muted)] hover:bg-[#EBF5EE] border border-[var(--border)] text-[#4D5E54] hover:text-[#1B4332] transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold"
-                title="Share botanical report"
+                title="Share plant report"
               >
                 {copiedLink ? <Check className="w-4 h-4 text-[#1B4332]" /> : <Share2 className="w-4 h-4" />}
                 {copiedLink && <span>Copied</span>}
@@ -745,7 +745,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[#202B26] leading-tight">Health Overview</h3>
-                  <span className="text-[10px] text-[#4D5E54]">Vigor Score Telemetry Trend</span>
+                  <span className="text-[10px] text-[#4D5E54]">Plant Health Trend</span>
                 </div>
               </div>
 

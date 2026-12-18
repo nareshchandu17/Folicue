@@ -119,10 +119,10 @@ export const Shop: React.FC = () => {
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--primary)] text-xs font-bold uppercase tracking-wider mb-2">
             <ShoppingBag className="w-3.5 h-3.5" />
-            Curated Botanical Store
+            Curated Plant Care Store
           </div>
           <h2 className="text-2xl md:text-4xl font-bold text-[var(--text-primary)] font-sans">
-            Folicue Botanical Apothecary
+            Folicue Plant Care Shop
           </h2>
           <p className="text-xs md:text-sm text-[#5A6D57]">
             Professional organic fertilizers, calibrated moisture meters, and precision tools.

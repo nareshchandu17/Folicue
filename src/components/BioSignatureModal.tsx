@@ -91,7 +91,7 @@ export const BioSignatureModal: React.FC<BioSignatureModalProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[var(--text-primary)]">
-                    Neural Bio-Signature Analysis
+                    Detailed Plant Health Check
                   </h3>
                   <p className="text-xs text-[var(--primary)]">
                     {plant.name} • {plant.scientificName}

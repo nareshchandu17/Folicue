@@ -36,15 +36,15 @@ export const FLORAVIA_PRO_PLAN: RazorpayPlan = {
   priceINRAnnual: CANONICAL_PRO_PLAN.priceINRAnnual,
   priceUSDMonthly: CANONICAL_PRO_PLAN.priceUSDMonthly,
   priceUSDAnnual: CANONICAL_PRO_PLAN.priceUSDAnnual,
-  description: 'Unlock 30 monthly plant scans, neural bio-signatures, and automated care sync',
+  description: 'Unlock 30 monthly plant scans, watering & leaf health stats, and Google Calendar sync',
   features: [
     '30 Monthly Leaf & Disease Scans',
-    'Deep Cellular Diagnostics & Pathology Cures',
-    'Live Turgor Pressure & Conductance Telemetry',
-    'Full Foliar Progress Timeline Gallery',
-    'Unlimited Garden Plant Cloud Sync',
-    '24/7 Sage AI Botanical Persona Memory',
-    'Automated 2-way Google Calendar Schedule Push'
+    'Detailed Disease Checks & Recovery Plans',
+    'Watering & Leaf Health Stats',
+    'Unlimited Leaf Photo Timeline',
+    'Saved Plant History Across Devices',
+    '24/7 Sage Plant Helper Chat',
+    '1-Click Google Calendar Care Sync'
   ]
 };
 
@@ -205,7 +205,7 @@ export async function launchRazorpayCheckout(options: {
     key: options.order.keyId || RAZORPAY_KEY_ID,
     amount: options.order.amount,
     currency: options.order.currency,
-    name: 'Folicue Botanical AI',
+    name: 'Folicue Plant Care',
     description: `${options.order.planId === 'nursery' ? 'Folicue Nursery Plan' : 'Folicue Grower Plan'} (${options.order.billingCycle === 'yearly' ? 'Annual' : 'Monthly'})`,
     order_id: options.order.orderId,
     image: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=128&q=80',
