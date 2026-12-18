@@ -29,6 +29,7 @@ import { authenticateUser, type AuthenticatedUser } from './src/server/authMiddl
 import { rateLimitMutation } from './src/server/rateLimiter';
 import { checkUserScanQuota, consumeUserScanQuota } from './src/server/scanQuotaService';
 import { communityRouter } from './src/server/communityRoutes';
+import { injectSeoIntoHtml } from './src/seo/pages';
 
 // Extend Express Request interface for raw body and auth user
 declare global {
@@ -738,9 +739,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';
+
+    app.use(express.static(distPath, { index: false }));
+    app.get('*', (req, res) => {
+      if (!indexHtml) {
+        return res.sendFile(indexHtmlPath);
+      }
+      const siteUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+      const renderedHtml = injectSeoIntoHtml(indexHtml, req.path, siteUrl);
+      return res.type('html').send(renderedHtml);
     });
   }
 

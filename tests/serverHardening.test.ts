@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { createApp } from '../server';
+import { injectSeoIntoHtml, resolvePageSeo } from '../src/seo/pages';
 
 async function startTestServer(): Promise<{ server: Server; baseUrl: string }> {
   const app = createApp();
@@ -94,5 +95,41 @@ describe('Server Production Hardening', () => {
     });
     expect(second.status).toBe(429);
     expect(second.headers.get('retry-after')).toBeTruthy();
+  });
+});
+
+describe('Per-Page SEO & Bot Meta Rewriting', () => {
+  const sampleHtml = `<!doctype html>
+<html lang="en">
+  <head>
+    <title>Folicue – AI-powered plant care</title>
+    <meta name="description" content="Spot problems early. Grow healthier plants." />
+    <link rel="canonical" href="https://folicue.com/" />
+    <meta property="og:title" content="Folicue – AI-powered plant care" />
+    <meta property="og:description" content="Spot problems early. Grow healthier plants." />
+    <meta property="og:url" content="https://folicue.com/" />
+    <meta property="og:image" content="https://folicue.com/og-image.png" />
+    <meta property="og:image:alt" content="Folicue – AI-powered plant care" />
+    <meta name="twitter:title" content="Folicue – AI-powered plant care" />
+    <meta name="twitter:description" content="Spot problems early. Grow healthier plants." />
+    <meta name="twitter:image" content="https://folicue.com/og-image.png" />
+  </head>
+</html>`;
+
+  it('resolves per-page SEO metadata with absolute URLs', () => {
+    const pricing = resolvePageSeo('/pricing', 'https://folicue.example.com/');
+    expect(pricing.title).toBe('Pricing – Folicue');
+    expect(pricing.url).toBe('https://folicue.example.com/pricing');
+    expect(pricing.image).toBe('https://folicue.example.com/og-image.png');
+  });
+
+  it('injects route-specific tags into index.html for social crawlers', () => {
+    const out = injectSeoIntoHtml(sampleHtml, '/diagnose', 'https://folicue.example.com');
+    expect(out).toContain('<title>Disease Check – Folicue</title>');
+    expect(out).toContain('property="og:title" content="Disease Check – Folicue"');
+    expect(out).toContain('property="og:url" content="https://folicue.example.com/diagnose"');
+    expect(out).toContain('property="og:image" content="https://folicue.example.com/og-image.png"');
+    expect(out).toContain('name="twitter:image" content="https://folicue.example.com/og-image.png"');
+    expect(out).toContain('rel="canonical" href="https://folicue.example.com/diagnose"');
   });
 });
