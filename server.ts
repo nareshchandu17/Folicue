@@ -604,13 +604,18 @@ messaging.onBackgroundMessage((payload) => {
   app.post('/api/razorpay/create-order', authenticateUser, async (req, res) => {
     try {
       const user = req.user!;
-      const { planId = 'pro', billingCycle = 'yearly' } = req.body;
+      const { planId = 'pro', billingCycle = 'yearly', idempotencyKey: bodyKey } = req.body;
+      const headerKey =
+        (req.headers['idempotency-key'] as string | undefined) ||
+        (req.headers['x-idempotency-key'] as string | undefined);
+      const idempotencyKey = (headerKey || (typeof bodyKey === 'string' ? bodyKey : undefined))?.trim();
 
       const orderResult = await createPaymentOrder({
         userId: user.uid,
         userEmail: user.email,
         planId,
-        billingCycle
+        billingCycle,
+        idempotencyKey
       });
 
       res.status(200).json(orderResult);
@@ -702,7 +707,11 @@ messaging.onBackgroundMessage((payload) => {
 
       const result = await processWebhookEvent(parsedEvent.data, eventId);
       return res.status(200).json({ received: true, ...result });
-    } catch (err) {
+    } catch (err: any) {
+      if (err instanceof PaymentVerificationError && err.statusCode >= 400 && err.statusCode < 500) {
+        console.warn('Rejected invalid webhook payload:', err.message);
+        return res.status(err.statusCode).json({ error: err.message });
+      }
       console.error('Error processing webhook event:', err);
       // Return 500 so gateway can retry transient failures
       return res.status(500).json({ error: 'Internal error processing webhook' });

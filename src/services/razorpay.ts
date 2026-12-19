@@ -91,16 +91,25 @@ export async function createBackendOrder(params: {
   planId: 'pro' | 'nursery';
   billingCycle: BillingCycle;
   token: string;
+  idempotencyKey?: string;
 }): Promise<CreateOrderSuccessResponse> {
+  const idempotencyKey =
+    params.idempotencyKey ||
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+
   const response = await fetch('/api/razorpay/create-order', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${params.token}`
+      'Authorization': `Bearer ${params.token}`,
+      'Idempotency-Key': idempotencyKey
     },
     body: JSON.stringify({
       planId: params.planId,
-      billingCycle: params.billingCycle
+      billingCycle: params.billingCycle,
+      idempotencyKey
     })
   });
 
@@ -258,8 +267,7 @@ export const saveSubscriptionReceipt = async (
       ...receipt,
       planId: receipt.planId || 'pro',
       planName: sanitizePaymentString(receipt.planName) || FLORAVIA_PRO_PLAN.name,
-      userEmail: sanitizePaymentString(receipt.userEmail),
-      tamperVerified: true
+      userEmail: sanitizePaymentString(receipt.userEmail)
     };
 
     const existingRaw = typeof window !== 'undefined' ? localStorage.getItem('floravia_subscription_receipts') : null;
@@ -295,26 +303,9 @@ export const getLocalSubscriptionReceipts = (): RazorpayPaymentSuccessResponse[]
 };
 
 /**
- * Fallback read of active subscription (secondary to reactive useSubscription hook).
+ * Deprecated: Client-side localStorage must never be used to decide Pro entitlements.
+ * Always use the server-authoritative `useSubscription()` hook (`/api/subscription/status`).
  */
 export const getActiveSubscription = (): ActiveSubscriptionState | null => {
-  try {
-    if (typeof window === 'undefined') return null;
-    const saved = localStorage.getItem('floravia_current_plan');
-    if (!saved) return null;
-    
-    const parsed = JSON.parse(saved);
-    if (!parsed || !parsed.expiresAt || !parsed.paymentId) {
-      return null;
-    }
-
-    const expiryTime = new Date(parsed.expiresAt).getTime();
-    if (isNaN(expiryTime) || expiryTime < Date.now()) {
-      return null;
-    }
-
-    return parsed as ActiveSubscriptionState;
-  } catch {
-    return null;
-  }
+  return null;
 };

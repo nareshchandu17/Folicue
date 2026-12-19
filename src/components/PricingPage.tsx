@@ -24,6 +24,7 @@ import {
   createBackendOrder,
   launchRazorpayCheckout,
   verifyBackendPayment,
+  fetchSubscriptionStatus,
   saveSubscriptionReceipt,
   type RazorpayPaymentSuccessResponse,
 } from '../services/razorpay';
@@ -400,15 +401,24 @@ function CheckoutSheet({
             });
 
             if (verifyRes.success) {
+              setStatusLabel('Refreshing subscription status...');
+              // 7. Fetch server-authoritative subscription before unlocking paid features
+              const authoritativeSub = await fetchSubscriptionStatus(token);
+              if (!authoritativeSub.isPro) {
+                throw new Error(
+                  'Payment verified, but subscription activation is still syncing. Please refresh in a moment.'
+                );
+              }
+
               const receipt: RazorpayPaymentSuccessResponse = {
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
                 planId: targetPlanId,
-                planName: `Folicue ${plan.name}`,
+                planName: authoritativeSub.planName || `Folicue ${plan.name}`,
                 amount: subtotal,
                 currency: 'INR',
-                billingCycle: billing,
+                billingCycle: authoritativeSub.billingCycle || billing,
                 timestamp: new Date().toISOString(),
                 userEmail: user.email || 'botanist@folicue.ai',
                 method: paymentMethod.toUpperCase(),
@@ -417,7 +427,7 @@ function CheckoutSheet({
               await saveSubscriptionReceipt(receipt);
               window.dispatchEvent(
                 new CustomEvent('floravia_subscription_changed', {
-                  detail: verifyRes.subscription,
+                  detail: authoritativeSub,
                 })
               );
 

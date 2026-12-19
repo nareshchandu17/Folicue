@@ -9,6 +9,7 @@ export type PaymentStatus =
   | 'pending' 
   | 'captured' 
   | 'failed' 
+  | 'partially_refunded'
   | 'refunded';
 
 export type BillingCycle = 'monthly' | 'yearly';
@@ -79,6 +80,7 @@ export interface ServerTransaction {
   userId: string;
   userEmail: string;
   orderId: string;
+  razorpayOrderId?: string;
   paymentId?: string;
   signature?: string;
   planId: PlanTier;
@@ -90,9 +92,19 @@ export interface ServerTransaction {
   status: PaymentStatus;
   method?: string;
   createdAt: string;
+  capturedAt?: string;
   verifiedAt?: string;
   failureReason?: string;
   refundId?: string;
+  refundIds?: string[];
+  refundedAmountPaise?: number;
+  refundedAt?: string;
+  refundHistory?: Array<{
+    refundId: string;
+    amountPaise: number;
+    currency: string;
+    processedAt: string;
+  }>;
 }
 
 export interface CreateOrderRequestPayload {

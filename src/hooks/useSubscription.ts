@@ -33,45 +33,9 @@ export function useSubscription() {
       const token = await user.getIdToken();
       const authoritativeSub = await fetchSubscriptionStatus(token);
       setSubscription(authoritativeSub);
-
-      // Keep temporary local sync cache for immediate tab-switch reactivity
-      if (authoritativeSub.isPro) {
-        localStorage.setItem('floravia_current_plan', JSON.stringify({
-          planId: authoritativeSub.planId,
-          planName: authoritativeSub.planName,
-          billingCycle: authoritativeSub.billingCycle || 'yearly',
-          paymentId: authoritativeSub.paymentId || 'verified',
-          orderId: authoritativeSub.orderId,
-          expiresAt: authoritativeSub.expiresAt,
-          tamperVerified: true
-        }));
-      } else {
-        localStorage.removeItem('floravia_current_plan');
-      }
     } catch (err: any) {
-      console.warn('Could not fetch server subscription, checking fallback cache:', err.message);
-      // Fallback to locally cached server-verified state if offline
-      try {
-        const cached = localStorage.getItem('floravia_current_plan');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (parsed?.expiresAt && new Date(parsed.expiresAt).getTime() > Date.now()) {
-            setSubscription({
-              status: 'active',
-              planId: 'pro',
-              planName: parsed.planName || 'Folicue Pro Plan',
-              billingCycle: parsed.billingCycle,
-              paymentId: parsed.paymentId,
-              orderId: parsed.orderId,
-              expiresAt: parsed.expiresAt,
-              isPro: true
-            });
-            setIsLoading(false);
-            return;
-          }
-        }
-      } catch {}
-
+      console.warn('Could not fetch server-authoritative subscription:', err?.message || err);
+      // Fail closed: never trust client-side localStorage to grant Pro access
       setSubscription({
         status: 'none',
         planId: 'free',

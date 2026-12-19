@@ -481,5 +481,26 @@ service cloud.firestore {
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow create, update, delete: if false;
     }
+
+    // Authoritative Payment Records (Read-only for owning user, strictly server-administered)
+    match /payments/{razorpayPaymentId} {
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Razorpay Webhook Events (Strictly server-only)
+    match /razorpayWebhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Razorpay Refunds (Strictly server-only)
+    match /refunds/{razorpayRefundId} {
+      allow read, write: if false;
+    }
+
+    // Order Attempts (Strictly server-only)
+    match /order_attempts/{attemptId} {
+      allow read, write: if false;
+    }
   }
 }

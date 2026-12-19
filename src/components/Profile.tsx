@@ -79,7 +79,6 @@ import {
   getTimezoneDisplayOffset 
 } from '../utils/timezone';
 import { 
-  getActiveSubscription, 
   RAZORPAY_KEY_ID 
 } from '../services/razorpay';
 import { useSubscription } from '../hooks/useSubscription';
@@ -800,7 +799,7 @@ export const Profile: React.FC<ProfileProps> = ({
   };
 
   const { subscription: serverSub } = useSubscription();
-  const activeSub = (serverSub && serverSub.isPro) ? (serverSub as any) : getActiveSubscription();
+  const activeSub = (serverSub && serverSub.isPro) ? (serverSub as any) : null;
 
   const SETTINGS_TABS: { id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'account', label: 'Profile & Account', icon: UserIcon },
