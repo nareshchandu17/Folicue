@@ -195,40 +195,30 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
   }, [measurements, unit]);
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-5 md:p-6 shadow-[var(--shadow)] relative overflow-hidden group h-full flex flex-col justify-between text-[#202B26]">
+    <div className="botanical-card p-5 md:p-6 relative overflow-hidden group h-full flex flex-col justify-between text-[var(--text-primary)]">
       <div>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 relative z-10">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-[#EBF5EE] border border-[#D4E8DA] text-[#1B4332]">
-            <Ruler className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[16px] font-display font-bold text-[#202B26] tracking-tight">
-                Growth Timeline Tracker
-              </h3>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EBF5EE] border border-[#D4E8DA] text-[#1B4332] font-mono font-bold uppercase">
-                Growth History
-              </span>
-            </div>
-            <p className="text-[11px] text-[#4D5E54] font-ui mt-0.5">
-              Track your plant&apos;s height and new leaf growth over time
-            </p>
-          </div>
+      <div className="flex items-start justify-between gap-2 mb-4 relative z-10">
+        <div>
+          <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
+            Growth Timeline
+          </h3>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            Stem &amp; leaf height history
+          </p>
         </div>
 
         {/* Controls: Unit Switcher + Add Button */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Unit Toggle */}
-          <div className="flex items-center bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-1 text-[11px]">
+          <div className="flex items-center bg-[var(--surface-muted)] border border-[var(--border)] rounded-full p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => setUnit('cm')}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`px-2.5 py-0.5 rounded-full font-semibold transition-all cursor-pointer ${
                 unit === 'cm'
-                  ? 'bg-[var(--primary)] text-[var(--surface)] shadow-sm'
-                  : 'text-[#4D5E54] hover:text-[#202B26]'
+                  ? 'bg-[var(--primary)] text-[var(--surface)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               cm
@@ -236,10 +226,10 @@ export const GrowthTimelineTracker: React.FC<GrowthTimelineTrackerProps> = ({
             <button
               type="button"
               onClick={() => setUnit('in')}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+              className={`px-2.5 py-0.5 rounded-full font-semibold transition-all cursor-pointer ${
                 unit === 'in'
-                  ? 'bg-[var(--primary)] text-[var(--surface)] shadow-sm'
-                  : 'text-[#4D5E54] hover:text-[#202B26]'
+                  ? 'bg-[var(--primary)] text-[var(--surface)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               in
