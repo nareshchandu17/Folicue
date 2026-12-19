@@ -136,6 +136,12 @@ Folicue uses a full-stack architecture with a React 19 single-page application f
 
 ### System Architecture Diagram
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.jpg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.jpg" />
+  <img alt="Folicue System Architecture Diagram" src="docs/architecture-light.jpg" />
+</picture>
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                              CLIENT LAYER                                   │
