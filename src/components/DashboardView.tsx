@@ -772,63 +772,80 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
 
-                  {/* 4 Actionable Milestone Badges */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-[var(--border)] text-center">
-                    <button
-                      onClick={handleMarkAsWatered}
-                      className="p-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[#EBF5EE] border border-[var(--border)] transition-all cursor-pointer group text-center"
-                      title="Click to water"
-                    >
-                      <div className="flex items-center justify-center gap-1 text-[10px] text-[#4D5E54] group-hover:text-[#1B4332]">
-                        <Droplets className={`w-3 h-3 text-[#1B4332] ${isWatering ? 'animate-bounce' : ''}`} />
-                        <span>Watered</span>
-                      </div>
-                      <p className="text-xs font-bold text-[#202B26] mt-0.5">
-                        {isWateredJustNow ? 'Just now' : currentPlant.healthOverview.lastWatered}
-                      </p>
-                    </button>
+                  {/* 4 Quick Care Log Tiles (No icons, equal height, concise labels) */}
+                  {(() => {
+                    const formatCareStat = (raw: string | undefined, kind: 'log' | 'water' | 'prune') => {
+                      const val = (raw || '').trim();
+                      if (!val || /not(?:e)?\s*logged/i.test(val)) return 'Not logged';
+                      if (kind === 'water' && /drought/i.test(val)) return 'On drought';
+                      if (kind === 'prune') return val.replace(/^in\s+/i, '');
+                      return val;
+                    };
 
-                    <button
-                      onClick={() => {
-                        const el = document.getElementById('fertilizer-schedule-tracker');
-                        if (el) {
-                          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                          el.classList.add('ring-2', 'ring-[var(--primary)]');
-                          setTimeout(() => el.classList.remove('ring-2', 'ring-[var(--primary)]'), 2200);
-                        }
-                      }}
-                      className="p-2 rounded-xl bg-[var(--surface-muted)] hover:bg-[#EBF5EE] border border-[var(--border)] transition-all cursor-pointer group text-center"
-                      title="Inspect fertilizer tracker"
-                    >
-                      <div className="flex items-center justify-center gap-1 text-[10px] text-[#4D5E54] group-hover:text-[#1B4332]">
-                        <Sprout className="w-3 h-3 text-[#1B4332]" />
-                        <span>Fertilized</span>
-                      </div>
-                      <p className="text-xs font-bold text-[#202B26] mt-0.5">
-                        {currentPlant.healthOverview.lastFertilized}
-                      </p>
-                    </button>
+                    const wateredVal = isWateredJustNow
+                      ? 'Just now'
+                      : formatCareStat(currentPlant.healthOverview.lastWatered, 'log');
+                    const fertilizedVal = formatCareStat(currentPlant.healthOverview.lastFertilized, 'log');
+                    const nextWaterVal = formatCareStat(currentPlant.healthOverview.nextWatering, 'water');
+                    const nextPruneVal = formatCareStat(currentPlant.healthOverview.nextPruning, 'prune');
 
-                    <div className="p-2 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-center">
-                      <div className="flex items-center justify-center gap-1 text-[10px] text-[#4D5E54]">
-                        <Sun className="w-3 h-3 text-amber-600" />
-                        <span>Next Water</span>
-                      </div>
-                      <p className="text-xs font-bold text-[#202B26] mt-0.5">
-                        {currentPlant.healthOverview.nextWatering}
-                      </p>
-                    </div>
+                    return (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-stretch">
+                        <button
+                          type="button"
+                          onClick={handleMarkAsWatered}
+                          className="botanical-subcard p-3 hover:bg-[var(--primary-soft)]/40 transition-colors cursor-pointer text-left h-full flex flex-col justify-center"
+                          title="Click to water"
+                        >
+                          <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                            Watered
+                          </span>
+                          <span className="text-[13px] font-medium text-[var(--text-primary)] truncate block mt-0.5">
+                            {wateredVal}
+                          </span>
+                        </button>
 
-                    <div className="p-2 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-center">
-                      <div className="flex items-center justify-center gap-1 text-[10px] text-[#4D5E54]">
-                        <Leaf className="w-3 h-3 text-[#1B4332]" />
-                        <span>Next Prune</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const el = document.getElementById('fertilizer-schedule-tracker');
+                            if (el) {
+                              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              el.classList.add('ring-2', 'ring-[var(--primary)]');
+                              setTimeout(() => el.classList.remove('ring-2', 'ring-[var(--primary)]'), 2200);
+                            }
+                          }}
+                          className="botanical-subcard p-3 hover:bg-[var(--primary-soft)]/40 transition-colors cursor-pointer text-left h-full flex flex-col justify-center"
+                          title="Inspect fertilizer tracker"
+                        >
+                          <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                            Fertilized
+                          </span>
+                          <span className="text-[13px] font-medium text-[var(--text-primary)] truncate block mt-0.5">
+                            {fertilizedVal}
+                          </span>
+                        </button>
+
+                        <div className="botanical-subcard p-3 text-left h-full flex flex-col justify-center">
+                          <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                            Next Water
+                          </span>
+                          <span className="text-[13px] font-medium text-[var(--text-primary)] truncate block mt-0.5" title={currentPlant.healthOverview.nextWatering}>
+                            {nextWaterVal}
+                          </span>
+                        </div>
+
+                        <div className="botanical-subcard p-3 text-left h-full flex flex-col justify-center">
+                          <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                            Next Prune
+                          </span>
+                          <span className="text-[13px] font-semibold text-[var(--primary)] truncate block mt-0.5 tabular-nums">
+                            {nextPruneVal}
+                          </span>
+                        </div>
                       </div>
-                      <p className="text-xs font-bold text-[#202B26] mt-0.5">
-                        {currentPlant.healthOverview.nextPruning}
-                      </p>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
               );
             })()}
