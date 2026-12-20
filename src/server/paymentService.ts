@@ -1363,13 +1363,27 @@ export async function getAuthoritativeSubscription(userId: string): Promise<User
       if (doc.exists) {
         sub = doc.data() as UserSubscriptionState;
         memorySubscriptions.set(userId, sub);
+      } else {
+        // Authoritative store has no subscription: evict any stale in-memory entry
+        memorySubscriptions.delete(userId);
+        return {
+          status: 'none',
+          planId: 'free',
+          planName: 'Folicue Free',
+          isPro: false,
+        };
       }
     } catch (e) {
       console.warn('Error reading user subscription from Firestore:', e);
+      // Fail closed to free rather than serving potentially stale/revoked in-memory entitlement
+      return {
+        status: 'none',
+        planId: 'free',
+        planName: 'Folicue Free',
+        isPro: false,
+      };
     }
-  }
-
-  if (!sub) {
+  } else {
     sub = memorySubscriptions.get(userId);
   }
 
@@ -1405,14 +1419,6 @@ export async function getAuthoritativeSubscription(userId: string): Promise<User
  * Retrieves authoritative transaction history for a user from database.
  */
 export async function getUserTransactions(userId: string): Promise<ServerTransaction[]> {
-  const list: ServerTransaction[] = [];
-
-  for (const tx of memoryTransactions.values()) {
-    if (tx.userId === userId) {
-      list.push(tx);
-    }
-  }
-
   if (firebaseAdmin?.adminDb) {
     try {
       const snap = await firebaseAdmin.adminDb
@@ -1421,17 +1427,18 @@ export async function getUserTransactions(userId: string): Promise<ServerTransac
         .orderBy('createdAt', 'desc')
         .get();
 
-      const cloudList = snap.docs.map(d => d.data() as ServerTransaction);
-      const seen = new Set(list.map(t => t.orderId));
-      for (const ct of cloudList) {
-        if (!seen.has(ct.orderId)) {
-          list.push(ct);
-        }
-      }
+      return snap.docs.map(d => d.data() as ServerTransaction);
     } catch (e) {
       console.warn('Error fetching transactions from Firestore:', e);
+      return [];
     }
   }
 
+  const list: ServerTransaction[] = [];
+  for (const tx of memoryTransactions.values()) {
+    if (tx.userId === userId) {
+      list.push(tx);
+    }
+  }
   return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }

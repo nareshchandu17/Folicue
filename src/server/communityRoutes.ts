@@ -52,8 +52,18 @@ import {
 
 export const communityRouter = express.Router();
 
-const writeLimiter = rateLimitMutation({ scope: 'community_write', maxRequests: 30, windowMs: 60_000 });
-const reportLimiter = rateLimitMutation({ scope: 'community_report', maxRequests: 10, windowMs: 600_000 });
+const readLimiter = rateLimitMutation({ scope: 'community_read', maxRequests: 60, windowMs: 60_000, keyType: 'user' });
+const searchLimiter = rateLimitMutation({
+  scope: 'community_search',
+  maxRequests: 25,
+  windowMs: 60_000,
+  keyType: 'user',
+  skip: (req) => !(typeof req.query.q === 'string' && req.query.q.trim().length > 0),
+});
+const writeLimiter = rateLimitMutation({ scope: 'community_write', maxRequests: 30, windowMs: 60_000, keyType: 'user' });
+const postCreateLimiter = rateLimitMutation({ scope: 'community_post_create', maxRequests: 5, windowMs: 600_000, keyType: 'user' });
+const commentCreateLimiter = rateLimitMutation({ scope: 'community_comment_create', maxRequests: 15, windowMs: 600_000, keyType: 'user' });
+const reportLimiter = rateLimitMutation({ scope: 'community_report', maxRequests: 10, windowMs: 600_000, keyType: 'user' });
 
 function handleRouteError(res: express.Response, err: unknown) {
   if (err instanceof ZodError) {
@@ -102,6 +112,8 @@ communityRouter.post(
 communityRouter.get(
   '/posts',
   authenticateUser,
+  readLimiter,
+  searchLimiter,
   async (req, res) => {
     try {
       const sort = (req.query.sort as any) || 'trending';
@@ -120,6 +132,7 @@ communityRouter.get(
 communityRouter.get(
   '/posts/:postId',
   authenticateUser,
+  readLimiter,
   async (req, res) => {
     try {
       const post = await getForumPostById(req.user!, String(req.params.postId));
@@ -134,7 +147,7 @@ communityRouter.post(
   '/posts',
   authenticateUser,
   requireVerifiedEmail,
-  writeLimiter,
+  postCreateLimiter,
   async (req, res) => {
     try {
       const parsed = CreatePostSchema.parse(req.body);
@@ -232,6 +245,7 @@ communityRouter.post(
 communityRouter.get(
   '/posts/:postId/comments',
   authenticateUser,
+  readLimiter,
   async (req, res) => {
     try {
       const limit = req.query.limit ? Number(req.query.limit) : 20;
@@ -248,7 +262,7 @@ communityRouter.post(
   '/posts/:postId/comments',
   authenticateUser,
   requireVerifiedEmail,
-  writeLimiter,
+  commentCreateLimiter,
   async (req, res) => {
     try {
       const parsed = CreateCommentSchema.parse(req.body);
@@ -377,6 +391,8 @@ communityRouter.post(
 communityRouter.get(
   '/tips',
   authenticateUser,
+  readLimiter,
+  searchLimiter,
   async (req, res) => {
     try {
       const category = (req.query.category as string) || 'All';
@@ -395,6 +411,7 @@ communityRouter.get(
 communityRouter.get(
   '/tips/:tipId',
   authenticateUser,
+  readLimiter,
   async (req, res) => {
     try {
       const tip = await getCommunityTipById(req.user!, String(req.params.tipId));

@@ -316,38 +316,14 @@ export interface ScanQuotaData {
   count: number;
 }
 
-export async function getUserScanQuota(userId?: string): Promise<ScanQuotaData | null> {
-  const targetUid = userId || auth.currentUser?.uid;
-  if (!targetUid) return null;
-  try {
-    const snap = await getDoc(doc(db, 'users', targetUid));
-    if (!snap.exists()) return null;
-    const quota = snap.data()?.scanQuota;
-    if (quota && typeof quota.month === 'string' && typeof quota.count === 'number' && quota.count >= 0) {
-      return { month: quota.month, count: quota.count };
-    }
-    return null;
-  } catch (error: any) {
-    console.warn("Could not retrieve scan quota from Firestore:", error?.message || error);
-    return null;
-  }
+export async function getUserScanQuota(_userId?: string): Promise<ScanQuotaData | null> {
+  // Authoritative scan quota is stored in server-only scanQuotas/{uid} and read via GET /api/gemini/quota.
+  return null;
 }
 
-export async function saveUserScanQuota(month: string, count: number): Promise<void> {
-  if (!auth.currentUser) return;
-  try {
-    await setDoc(
-      doc(db, 'users', auth.currentUser.uid),
-      {
-        userId: auth.currentUser.uid,
-        scanQuota: { month, count },
-        updatedAt: serverTimestamp()
-      },
-      { merge: true }
-    );
-  } catch (error: any) {
-    console.warn("Could not save scan quota to Firestore:", error?.message || error);
-  }
+export async function saveUserScanQuota(_month: string, _count: number): Promise<void> {
+  // No-op: clients must never write scan quota directly to Firestore.
+  return;
 }
 
 export async function getUserProfile(userId?: string): Promise<UserProfileData | null> {

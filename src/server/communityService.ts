@@ -3,7 +3,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { firebaseAdmin } from '../services/firebase-admin';
 import { checkContentSafety } from '../utils/moderation';
 import type { CommunityRole } from '../types/forum';
-import type { AuthenticatedUser } from './authMiddleware';
+import { setAuthoritativeUserRole, type AuthenticatedUser } from './authMiddleware';
 import {
   buildSearchTokens,
   computeTrendingScore,
@@ -39,8 +39,39 @@ function isModOrAdmin(role: CommunityRole): boolean {
   return role === 'moderator' || role === 'admin';
 }
 
-async function safeDeleteStorageObject(storagePath?: string | null) {
+export function isOwnedCommunityPath(
+  uid: string,
+  storagePath?: string | null,
+  scope?: 'posts' | 'comments' | 'tips'
+): boolean {
+  if (!storagePath) return true;
+  if (!uid || storagePath.includes('..') || storagePath.includes('\\')) return false;
+  const allowedPrefix = `community/${uid}/`;
+  if (!storagePath.startsWith(allowedPrefix)) return false;
+  if (scope && !storagePath.startsWith(`${allowedPrefix}${scope}/`)) return false;
+  return true;
+}
+
+export function assertOwnedCommunityPath(
+  uid: string,
+  storagePath?: string | null,
+  scope?: 'posts' | 'comments' | 'tips'
+): void {
+  if (!isOwnedCommunityPath(uid, storagePath, scope)) {
+    throw new CommunityServiceError('Invalid media ownership.', 403);
+  }
+}
+
+async function safeDeleteStorageObject(
+  storagePath?: string | null,
+  expectedOwnerUid?: string,
+  scope?: 'posts' | 'comments' | 'tips'
+) {
   if (!storagePath || !firebaseAdmin?.adminStorage) return;
+  if (!expectedOwnerUid || !isOwnedCommunityPath(expectedOwnerUid, storagePath, scope)) {
+    console.warn('Blocked unauthorized storage cleanup attempt for', storagePath);
+    return;
+  }
   try {
     const bucket = firebaseAdmin.adminStorage.bucket();
     await bucket.file(storagePath).delete({ ignoreNotFound: true });
@@ -49,27 +80,135 @@ async function safeDeleteStorageObject(storagePath?: string | null) {
   }
 }
 
-interface PageCursor {
+export type CommunityCursorOp =
+  | 'posts'
+  | 'posts_search'
+  | 'comments'
+  | 'tips'
+  | 'tips_search';
+
+export interface PageCursor {
   id: string;
   sortVal: number;
   createdAtMs: number;
+  uid: string;
+  op: CommunityCursorOp;
+  contextHash: string;
+  exp: number;
 }
 
-function encodeCursor(cursor: PageCursor): string {
-  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
-}
+const CURSOR_TTL_MS = 60 * 60 * 1000; // 1 hour
+let ephemeralCursorSecret: string | null = null;
 
-function decodeCursor(raw?: string): PageCursor | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    if (typeof parsed?.id === 'string' && typeof parsed?.createdAtMs === 'number') {
-      return parsed as PageCursor;
-    }
-    return null;
-  } catch {
-    return null;
+function getCursorSigningSecret(): string {
+  const configured =
+    process.env.COMMUNITY_CURSOR_SECRET?.trim() ||
+    process.env.RAZORPAY_WEBHOOK_SECRET?.trim() ||
+    process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (configured) return configured;
+  if (!ephemeralCursorSecret) {
+    ephemeralCursorSecret = crypto.randomBytes(32).toString('hex');
   }
+  return ephemeralCursorSecret;
+}
+
+export function buildCursorContextHash(context: Record<string, unknown>): string {
+  const ordered = Object.keys(context)
+    .sort()
+    .reduce<Record<string, unknown>>((acc, key) => {
+      acc[key] = context[key];
+      return acc;
+    }, {});
+  return crypto.createHash('sha256').update(JSON.stringify(ordered)).digest('hex').slice(0, 24);
+}
+
+export function encodeCommunityCursor(
+  cursor: Omit<PageCursor, 'exp'>,
+  options?: { ttlMs?: number; nowMs?: number; secret?: string }
+): string {
+  const nowMs = options?.nowMs ?? Date.now();
+  const ttlMs = options?.ttlMs ?? CURSOR_TTL_MS;
+  const secret = options?.secret ?? getCursorSigningSecret();
+  const fullCursor: PageCursor = {
+    ...cursor,
+    exp: nowMs + ttlMs,
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(fullCursor), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encodedPayload).digest('base64url');
+  return `${encodedPayload}.${sig}`;
+}
+
+export function decodeCommunityCursor(
+  raw: string | undefined,
+  expected: { uid: string; op: CommunityCursorOp; contextHash: string },
+  options?: { nowMs?: number; secret?: string }
+): PageCursor | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+
+  const parts = trimmed.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+  const [encodedPayload, providedSig] = parts;
+  const secret = options?.secret ?? getCursorSigningSecret();
+  const expectedSig = crypto.createHmac('sha256', secret).update(encodedPayload).digest('base64url');
+
+  let providedBuf: Buffer;
+  let expectedBuf: Buffer;
+  try {
+    providedBuf = Buffer.from(providedSig, 'base64url');
+    expectedBuf = Buffer.from(expectedSig, 'base64url');
+  } catch {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+
+  if (
+    providedBuf.length === 0 ||
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  } catch {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+  const c = parsed as Record<string, unknown>;
+  const nowMs = options?.nowMs ?? Date.now();
+
+  if (
+    typeof c.id !== 'string' ||
+    c.id.length === 0 ||
+    c.id.length > 128 ||
+    !/^[a-zA-Z0-9_-]+$/.test(c.id) ||
+    typeof c.sortVal !== 'number' ||
+    !Number.isFinite(c.sortVal) ||
+    typeof c.createdAtMs !== 'number' ||
+    !Number.isFinite(c.createdAtMs) ||
+    c.createdAtMs < 0 ||
+    c.createdAtMs > nowMs + 86_400_000 ||
+    typeof c.exp !== 'number' ||
+    !Number.isFinite(c.exp) ||
+    c.exp < nowMs ||
+    c.uid !== expected.uid ||
+    c.op !== expected.op ||
+    c.contextHash !== expected.contextHash
+  ) {
+    throw new CommunityServiceError('Invalid or expired pagination cursor.', 400);
+  }
+
+  return c as unknown as PageCursor;
 }
 
 function toMillis(ts: any): number {
@@ -117,40 +256,79 @@ async function createDeterministicNotification(params: {
   }
 }
 
-// Short-window duplicate submission guard
-const recentSubmissionHashes = new Map<string, { id: string; expiresAt: number }>();
+// Durable Firestore-backed submission deduplication & idempotency guard
+const IDEMPOTENCY_COLLECTION = 'communityIdempotency';
 
-function checkAndRecordSubmission(
+function buildIdempotencyDocId(
   uid: string,
   scope: string,
   fingerprint: string,
   idempotencyKey?: string
-): string | null {
-  const now = Date.now();
-  for (const [k, v] of recentSubmissionHashes.entries()) {
-    if (v.expiresAt <= now) recentSubmissionHashes.delete(k);
-  }
-  const key = idempotencyKey
+): string {
+  const rawKey = idempotencyKey
     ? `idem:${uid}:${scope}:${idempotencyKey}`
-    : `hash:${uid}:${scope}:${crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 16)}`;
-  const existing = recentSubmissionHashes.get(key);
-  if (existing && existing.expiresAt > now) {
-    return existing.id;
+    : `hash:${uid}:${scope}:${crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 24)}`;
+  return crypto.createHash('sha256').update(rawKey).digest('hex');
+}
+
+async function checkAndRecordSubmission(
+  uid: string,
+  scope: string,
+  fingerprint: string,
+  idempotencyKey?: string
+): Promise<string | null> {
+  const db = getDb();
+  const docId = buildIdempotencyDocId(uid, scope, fingerprint, idempotencyKey);
+  try {
+    const snap = await db.collection(IDEMPOTENCY_COLLECTION).doc(docId).get();
+    if (!snap.exists) return null;
+    const data = snap.data();
+    const now = Date.now();
+    if (
+      data &&
+      data.uid === uid &&
+      data.scope === scope &&
+      typeof data.expiresAtMs === 'number' &&
+      data.expiresAtMs > now &&
+      typeof data.createdId === 'string'
+    ) {
+      return data.createdId;
+    }
+  } catch (err) {
+    console.warn('Idempotency lookup warning:', err);
   }
   return null;
 }
 
-function saveSubmissionRecord(
+async function saveSubmissionRecord(
   uid: string,
   scope: string,
   fingerprint: string,
   createdId: string,
   idempotencyKey?: string
-) {
-  const key = idempotencyKey
-    ? `idem:${uid}:${scope}:${idempotencyKey}`
-    : `hash:${uid}:${scope}:${crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 16)}`;
-  recentSubmissionHashes.set(key, { id: createdId, expiresAt: Date.now() + 15_000 });
+): Promise<void> {
+  const db = getDb();
+  const docId = buildIdempotencyDocId(uid, scope, fingerprint, idempotencyKey);
+  const ttlMs = idempotencyKey ? 24 * 60 * 60 * 1000 : 15_000;
+  const expiresAtMs = Date.now() + ttlMs;
+  try {
+    await db
+      .collection(IDEMPOTENCY_COLLECTION)
+      .doc(docId)
+      .set(
+        {
+          uid,
+          scope,
+          createdId,
+          expiresAtMs,
+          expiresAt: new Date(expiresAtMs),
+          updatedAtMs: Date.now(),
+        },
+        { merge: true }
+      );
+  } catch (err) {
+    console.warn('Idempotency save warning:', err);
+  }
 }
 
 async function resolveAuthorDisplay(actor: AuthenticatedUser): Promise<{
@@ -204,7 +382,7 @@ export async function assignCommunityRole(
   }
 
   const authAdmin = getAuthAdmin();
-  const db = getDb();
+  getDb();
 
   let targetUser;
   try {
@@ -213,22 +391,21 @@ export async function assignCommunityRole(
     throw new CommunityServiceError('Target user not found.', 404);
   }
 
-  const existingClaims = targetUser.customClaims || {};
-  await authAdmin.setCustomUserClaims(targetUid, {
-    ...existingClaims,
-    role,
-    admin: role === 'admin',
-    moderator: role === 'moderator' || role === 'admin',
+  const result = await setAuthoritativeUserRole({
+    targetUid,
+    newRole: role,
+    changedBy: actor.uid,
+    revoke: role === 'member',
+    email: targetUser.email ?? null,
+    reason: 'admin_api_role_assignment',
   });
 
-  await db.collection('userRoles').doc(targetUid).set({
-    uid: targetUid,
-    role,
-    updatedBy: actor.uid,
-    updatedAt: FieldValue.serverTimestamp(),
-  });
-
-  return { uid: targetUid, role };
+  return {
+    uid: result.uid,
+    role: result.newRole,
+    previousRole: result.previousRole,
+    changedAt: result.changedAt,
+  };
 }
 
 /**
@@ -250,7 +427,18 @@ export async function listForumPosts(
   const category = options.category && options.category !== 'all' ? options.category : null;
   const isMod = actor ? isModOrAdmin(actor.role) : false;
   const rawQuery = (options.q || '').trim();
-  const parsedCursor = decodeCursor(options.cursor);
+  const cursorUid = actor?.uid || 'anonymous';
+  const cursorOp: CommunityCursorOp = rawQuery ? 'posts_search' : 'posts';
+  const cursorContextHash = buildCursorContextHash({
+    sort,
+    category: category || 'all',
+    q: rawQuery.toLowerCase(),
+  });
+  const parsedCursor = decodeCommunityCursor(options.cursor, {
+    uid: cursorUid,
+    op: cursorOp,
+    contextHash: cursorContextHash,
+  });
 
   const visibleStatuses = isMod ? ['active', 'flagged', 'hidden'] : ['active', 'flagged'];
 
@@ -307,10 +495,13 @@ export async function listForumPosts(
     const hasMore = snap.docs.length === candidateLimit || matched.length > pageSize;
     const nextCursor =
       hasMore && lastDoc
-        ? encodeCursor({
+        ? encodeCommunityCursor({
             id: lastDoc.id,
             sortVal: toMillis(lastDoc.data().createdAt),
             createdAtMs: toMillis(lastDoc.data().createdAt),
+            uid: cursorUid,
+            op: cursorOp,
+            contextHash: cursorContextHash,
           })
         : null;
 
@@ -369,13 +560,16 @@ export async function listForumPosts(
   const lastDoc = pageDocs[pageDocs.length - 1];
   const nextCursor =
     hasMore && lastDoc
-      ? encodeCursor({
+      ? encodeCommunityCursor({
           id: lastDoc.id,
           sortVal:
             orderField === 'trendingScore'
               ? Number(lastDoc.data().trendingScore) || 0
               : toMillis(lastDoc.data().createdAt),
           createdAtMs: toMillis(lastDoc.data().createdAt),
+          uid: cursorUid,
+          op: cursorOp,
+          contextHash: cursorContextHash,
         })
       : null;
 
@@ -449,10 +643,12 @@ export async function createForumPost(
   idempotencyKey?: string
 ) {
   const fingerprint = `${input.title.trim()}|${input.content.trim()}|${input.category}`;
-  const duplicateId = checkAndRecordSubmission(actor.uid, 'createPost', fingerprint, idempotencyKey);
+  const duplicateId = await checkAndRecordSubmission(actor.uid, 'createPost', fingerprint, idempotencyKey);
   if (duplicateId) {
     return { id: duplicateId, deduplicated: true };
   }
+
+  assertOwnedCommunityPath(actor.uid, input.photoStoragePath, 'posts');
 
   const safety = checkContentSafety(input.content, input.title);
   if (!safety.isSafe) {
@@ -498,7 +694,7 @@ export async function createForumPost(
     updatedAt: FieldValue.serverTimestamp(),
   });
 
-  saveSubmissionRecord(actor.uid, 'createPost', fingerprint, postRef.id, idempotencyKey);
+  await saveSubmissionRecord(actor.uid, 'createPost', fingerprint, postRef.id, idempotencyKey);
   return { id: postRef.id };
 }
 
@@ -529,6 +725,10 @@ export async function updateForumPost(
   const data = snap.data()!;
   if (data.userId !== actor.uid && !isModOrAdmin(actor.role)) {
     throw new CommunityServiceError('You are not authorized to edit this discussion.', 403);
+  }
+
+  if (input.photoStoragePath !== undefined && input.photoStoragePath !== data.photoStoragePath) {
+    assertOwnedCommunityPath(actor.uid, input.photoStoragePath, 'posts');
   }
 
   const nextTitle = input.title !== undefined ? input.title.trim() : data.title;
@@ -563,7 +763,7 @@ export async function updateForumPost(
     data.photoStoragePath &&
     data.photoStoragePath !== input.photoStoragePath
   ) {
-    await safeDeleteStorageObject(data.photoStoragePath);
+    await safeDeleteStorageObject(data.photoStoragePath, data.userId, 'posts');
   }
 
   return { id: postId, updated: true };
@@ -602,17 +802,22 @@ export async function deleteForumPost(actor: AuthenticatedUser, postId: string) 
       deletedBy: actor.uid,
       searchTokens: [],
     });
-    await safeDeleteStorageObject(data.photoStoragePath);
+    await safeDeleteStorageObject(data.photoStoragePath, data.userId, 'posts');
     return { id: postId, deleted: true, softDeleted: true };
   }
 
   // Delete comments & their media, then post & its media
   const commentsSnap = await postRef.collection('comments').get();
-  const mediaToDelete: string[] = [];
-  if (data.photoStoragePath) mediaToDelete.push(data.photoStoragePath);
+  const mediaToDelete: Array<{ path: string; ownerUid: string; scope: 'posts' | 'comments' }> = [];
+  if (data.photoStoragePath) {
+    mediaToDelete.push({ path: data.photoStoragePath, ownerUid: data.userId, scope: 'posts' });
+  }
   commentsSnap.docs.forEach((doc) => {
-    const cPath = doc.data()?.photoStoragePath;
-    if (cPath) mediaToDelete.push(cPath);
+    const cData = doc.data();
+    const cPath = cData?.photoStoragePath;
+    if (cPath && cData?.userId) {
+      mediaToDelete.push({ path: cPath, ownerUid: cData.userId, scope: 'comments' });
+    }
   });
 
   const batch = db.batch();
@@ -620,7 +825,9 @@ export async function deleteForumPost(actor: AuthenticatedUser, postId: string) 
   batch.delete(postRef);
   await batch.commit();
 
-  await Promise.all(mediaToDelete.map((p) => safeDeleteStorageObject(p)));
+  await Promise.all(
+    mediaToDelete.map((m) => safeDeleteStorageObject(m.path, m.ownerUid, m.scope))
+  );
 
   return { id: postId, deleted: true, softDeleted: false };
 }
@@ -761,7 +968,13 @@ export async function listPostComments(
   }
 
   const pageSize = Math.min(50, Math.max(1, Number(options.limit) || 20));
-  const parsedCursor = decodeCursor(options.cursor);
+  const cursorUid = actor?.uid || 'anonymous';
+  const cursorContextHash = buildCursorContextHash({ postId });
+  const parsedCursor = decodeCommunityCursor(options.cursor, {
+    uid: cursorUid,
+    op: 'comments',
+    contextHash: cursorContextHash,
+  });
 
   // Order descending so initial load returns the most recent comments; reverse for chronological display.
   // Cursor loads older comments!
@@ -797,10 +1010,13 @@ export async function listPostComments(
 
   const nextCursor =
     hasMore && oldestDoc
-      ? encodeCursor({
+      ? encodeCommunityCursor({
           id: oldestDoc.id,
           sortVal: toMillis(oldestDoc.data().createdAt),
           createdAtMs: toMillis(oldestDoc.data().createdAt),
+          uid: cursorUid,
+          op: 'comments',
+          contextHash: cursorContextHash,
         })
       : null;
 
@@ -822,10 +1038,12 @@ export async function createComment(
   idempotencyKey?: string
 ) {
   const fingerprint = `${postId}|${input.content.trim()}`;
-  const duplicateId = checkAndRecordSubmission(actor.uid, 'createComment', fingerprint, idempotencyKey);
+  const duplicateId = await checkAndRecordSubmission(actor.uid, 'createComment', fingerprint, idempotencyKey);
   if (duplicateId) {
     return { id: duplicateId, deduplicated: true };
   }
+
+  assertOwnedCommunityPath(actor.uid, input.photoStoragePath, 'comments');
 
   const safety = checkContentSafety(input.content);
   if (!safety.isSafe) {
@@ -889,7 +1107,7 @@ export async function createComment(
     });
   });
 
-  saveSubmissionRecord(actor.uid, 'createComment', fingerprint, commentRef.id, idempotencyKey);
+  await saveSubmissionRecord(actor.uid, 'createComment', fingerprint, commentRef.id, idempotencyKey);
 
   // Notify post author (skip self-notifications)
   if (postOwnerUid && postOwnerUid !== actor.uid) {
@@ -979,6 +1197,10 @@ export async function updateComment(
     throw new CommunityServiceError('You are not authorized to edit this comment.', 403);
   }
 
+  if (input.photoStoragePath !== undefined && input.photoStoragePath !== data.photoStoragePath) {
+    assertOwnedCommunityPath(actor.uid, input.photoStoragePath, 'comments');
+  }
+
   const updates: Record<string, unknown> = {
     content: input.content.trim(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -994,7 +1216,7 @@ export async function updateComment(
     data.photoStoragePath &&
     data.photoStoragePath !== input.photoStoragePath
   ) {
-    await safeDeleteStorageObject(data.photoStoragePath);
+    await safeDeleteStorageObject(data.photoStoragePath, data.userId, 'comments');
   }
 
   return { id: commentId, updated: true };
@@ -1012,6 +1234,7 @@ export async function deleteComment(
   const postRef = db.collection('forumPosts').doc(postId);
   const commentRef = postRef.collection('comments').doc(commentId);
   let storagePathToDelete: string | null = null;
+  let commentOwnerUid = '';
 
   await db.runTransaction(async (tx) => {
     const [postSnap, commentSnap] = await Promise.all([tx.get(postRef), tx.get(commentRef)]);
@@ -1026,6 +1249,7 @@ export async function deleteComment(
     }
 
     storagePathToDelete = commentData.photoStoragePath || null;
+    commentOwnerUid = commentData.userId;
     const currentCount = Math.max(0, Number(postSnap.data()?.commentsCount) || 0);
     const nextCount = Math.max(0, currentCount - 1);
     const likesCount = Math.max(0, Number(postSnap.data()?.likesCount) || 0);
@@ -1050,7 +1274,7 @@ export async function deleteComment(
     tx.update(postRef, postUpdates);
   });
 
-  await safeDeleteStorageObject(storagePathToDelete);
+  await safeDeleteStorageObject(storagePathToDelete, commentOwnerUid, 'comments');
   return { id: commentId, deleted: true };
 }
 
@@ -1348,7 +1572,18 @@ export async function listCommunityTips(
   const category = options.category && options.category !== 'All' ? options.category : null;
   const curatedOnly = Boolean(options.curatedOnly);
   const rawQuery = (options.q || '').trim();
-  const parsedCursor = decodeCursor(options.cursor);
+  const cursorUid = actor?.uid || 'anonymous';
+  const cursorOp: CommunityCursorOp = rawQuery ? 'tips_search' : 'tips';
+  const cursorContextHash = buildCursorContextHash({
+    category: category || 'All',
+    curatedOnly,
+    q: rawQuery.toLowerCase(),
+  });
+  const parsedCursor = decodeCommunityCursor(options.cursor, {
+    uid: cursorUid,
+    op: cursorOp,
+    contextHash: cursorContextHash,
+  });
 
   let query: FirebaseFirestore.Query = db.collection('communityTips');
 
@@ -1385,10 +1620,13 @@ export async function listCommunityTips(
     const hasMore = snap.docs.length === candidateLimit || matched.length > pageSize;
     const nextCursor =
       hasMore && lastDoc
-        ? encodeCursor({
+        ? encodeCommunityCursor({
             id: lastDoc.id,
             sortVal: toMillis(lastDoc.data().createdAt),
             createdAtMs: toMillis(lastDoc.data().createdAt),
+            uid: cursorUid,
+            op: cursorOp,
+            contextHash: cursorContextHash,
           })
         : null;
     const voteMap = await getTipVoteMap(actor?.uid, pageItems.map((t: any) => t.id));
@@ -1416,10 +1654,13 @@ export async function listCommunityTips(
   const lastDoc = pageDocs[pageDocs.length - 1];
   const nextCursor =
     hasMore && lastDoc
-      ? encodeCursor({
+      ? encodeCommunityCursor({
           id: lastDoc.id,
           sortVal: toMillis(lastDoc.data().createdAt),
           createdAtMs: toMillis(lastDoc.data().createdAt),
+          uid: cursorUid,
+          op: cursorOp,
+          contextHash: cursorContextHash,
         })
       : null;
 
@@ -1479,10 +1720,12 @@ export async function createCommunityTip(
   idempotencyKey?: string
 ) {
   const fingerprint = `${input.title || ''}|${input.tip.trim()}`;
-  const duplicateId = checkAndRecordSubmission(actor.uid, 'createTip', fingerprint, idempotencyKey);
+  const duplicateId = await checkAndRecordSubmission(actor.uid, 'createTip', fingerprint, idempotencyKey);
   if (duplicateId) {
     return { id: duplicateId, deduplicated: true };
   }
+
+  assertOwnedCommunityPath(actor.uid, input.photoStoragePath, 'tips');
 
   const safety = checkContentSafety(input.tip, input.title || '');
   if (!safety.isSafe) {
@@ -1515,7 +1758,7 @@ export async function createCommunityTip(
     updatedAt: FieldValue.serverTimestamp(),
   });
 
-  saveSubmissionRecord(actor.uid, 'createTip', fingerprint, tipRef.id, idempotencyKey);
+  await saveSubmissionRecord(actor.uid, 'createTip', fingerprint, tipRef.id, idempotencyKey);
   return { id: tipRef.id };
 }
 
@@ -1544,6 +1787,10 @@ export async function updateCommunityTip(
   const data = snap.data()!;
   if (data.userId !== actor.uid && !isModOrAdmin(actor.role)) {
     throw new CommunityServiceError('You are not authorized to edit this tip.', 403);
+  }
+
+  if (input.photoStoragePath !== undefined && input.photoStoragePath !== data.photoStoragePath) {
+    assertOwnedCommunityPath(actor.uid, input.photoStoragePath, 'tips');
   }
 
   const nextTitle = input.title !== undefined ? input.title.trim() : data.title;
@@ -1576,7 +1823,7 @@ export async function updateCommunityTip(
     data.photoStoragePath &&
     data.photoStoragePath !== input.photoStoragePath
   ) {
-    await safeDeleteStorageObject(data.photoStoragePath);
+    await safeDeleteStorageObject(data.photoStoragePath, data.userId, 'tips');
   }
 
   return { id: tipId, updated: true };
@@ -1667,7 +1914,7 @@ export async function deleteCommunityTip(actor: AuthenticatedUser, tipId: string
   }
 
   await tipRef.delete();
-  await safeDeleteStorageObject(data.photoStoragePath);
+  await safeDeleteStorageObject(data.photoStoragePath, data.userId, 'tips');
   return { id: tipId, deleted: true };
 }
 

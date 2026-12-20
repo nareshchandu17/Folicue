@@ -1,0 +1,46 @@
+name: Security & Rules Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      staging_url:
+        description: 'Optional staging base URL for OWASP ZAP baseline scan'
+        required: false
+        default: ''
+
+jobs:
+  security-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: node scripts/secret-scan.mjs
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test
+      - name: Run Firebase Emulator Security Rules Suite
+        run: npx firebase emulators:exec --only firestore "npx vitest run tests/security.rules.test.ts tests/community/firestore.rules.test.ts"
+
+  owasp-zap-staging:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.staging_url != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: OWASP ZAP Baseline Scan against Staging
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ inputs.staging_url }}
+          fail_action: true

@@ -148,27 +148,31 @@ service cloud.firestore {
     }
 
     function isValidUserDoc(data) {
-      return data.userId == request.auth.uid
-        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80))
-        && (!('bio' in data) || (data.bio == null || (data.bio is string && data.bio.size() <= 300)))
-        && (!('location' in data) || (data.location == null || (data.location is string && data.location.size() <= 100)))
-        && (!('photoURL' in data) || (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 500)))
-        && (!('fcmToken' in data) || (data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 500)))
-        && (!('expertise' in data) || (data.expertise in ['beginner', 'intermediate', 'expert']))
-        && (!('gardeningStyle' in data) || (data.gardeningStyle is string && data.gardeningStyle.size() <= 100))
-        && (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 100))
-        && (!('preferredReminderTime' in data) || (data.preferredReminderTime is string && data.preferredReminderTime.size() <= 10))
-        && (!('isPro' in data))
-        && (!('subscription' in data))
-        && (!('entitlementExpiresAt' in data))
-        && (!('planId' in data))
-        && (!('updatedAt' in data) || data.updatedAt == request.time);
+      return data.keys().hasOnly([
+        'userId', 'displayName', 'bio', 'location', 'photoURL',
+        'expertise', 'gardeningStyle', 'timezone', 'preferredReminderTime', 'updatedAt', 'fcmToken'
+      ])
+      && data.userId == request.auth.uid
+      && (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80))
+      && (!('bio' in data) || (data.bio == null || (data.bio is string && data.bio.size() <= 300)))
+      && (!('location' in data) || (data.location == null || (data.location is string && data.location.size() <= 100)))
+      && (!('photoURL' in data) || (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 500)))
+      && (!('expertise' in data) || (data.expertise in ['beginner', 'intermediate', 'expert']))
+      && (!('gardeningStyle' in data) || (data.gardeningStyle is string && data.gardeningStyle.size() <= 100))
+      && (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 100))
+      && (!('preferredReminderTime' in data) || (data.preferredReminderTime is string && data.preferredReminderTime.size() <= 10))
+      && (!('updatedAt' in data) || data.updatedAt == request.time)
+      && (!('fcmToken' in data) || data.fcmToken == null || (data.fcmToken is string && data.fcmToken.size() <= 500));
     }
 
     match /users/{userId} {
       allow read: if isSignedIn() && userId == request.auth.uid;
-      allow write: if isSignedIn() && userId == request.auth.uid && (
-        (incoming().keys().hasOnly(['fcmToken']) && (incoming().fcmToken == null || incoming().fcmToken is string)) ||
+      allow create: if isSignedIn() && userId == request.auth.uid && (
+        (incoming().keys().hasOnly(['fcmToken']) && (incoming().fcmToken == null || (incoming().fcmToken is string && incoming().fcmToken.size() <= 500))) ||
+        isValidUserDoc(incoming())
+      );
+      allow update: if isSignedIn() && userId == request.auth.uid && (
+        (resource != null && incoming().diff(existing()).affectedKeys().hasOnly(['fcmToken']) && (incoming().fcmToken == null || (incoming().fcmToken is string && incoming().fcmToken.size() <= 500))) ||
         isValidUserDoc(incoming())
       );
 
@@ -500,6 +504,31 @@ service cloud.firestore {
 
     // Order Attempts (Strictly server-only)
     match /order_attempts/{attemptId} {
+      allow read, write: if false;
+    }
+
+    // Scan Quotas (Strictly server-only)
+    match /scanQuotas/{uid} {
+      allow read, write: if false;
+    }
+
+    // Rate Limits (Strictly server-only)
+    match /rateLimits/{key} {
+      allow read, write: if false;
+    }
+
+    // Account Deletion Jobs (Strictly server-only)
+    match /accountDeletionJobs/{uid} {
+      allow read, write: if false;
+    }
+
+    // Community Idempotency Keys (Strictly server-only)
+    match /communityIdempotency/{id} {
+      allow read, write: if false;
+    }
+
+    // Role Audit Logs (Strictly server-only)
+    match /roleAuditLogs/{id} {
       allow read, write: if false;
     }
   }

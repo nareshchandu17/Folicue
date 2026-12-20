@@ -58,13 +58,43 @@ describe('Server Production Hardening', () => {
     expect(allowed.headers.get('access-control-allow-origin')).toBe('https://folicue.example.com');
   });
 
-  it('sets baseline security headers and omits x-powered-by on /api/health', async () => {
-    const res = await fetch(`${baseUrl}/api/health`);
+  it('sets Helmet, CSP, Permissions-Policy, X-Request-Id, and conditional HSTS on /api/health', async () => {
+    const res = await fetch(`${baseUrl}/api/health`, {
+      headers: { 'X-Request-Id': 'req-corr-12345678' },
+    });
     expect(res.status).toBe(200);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin-allow-popups');
+    expect(res.headers.get('permissions-policy')).toContain('usb=()');
+    expect(res.headers.get('content-security-policy')).toContain('https://checkout.razorpay.com');
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(res.headers.get('x-request-id')).toBe('req-corr-12345678');
     expect(res.headers.get('x-powered-by')).toBeNull();
+    // HSTS must NOT be set on plain HTTP
+    expect(res.headers.get('strict-transport-security')).toBeNull();
+
+    // HSTS IS set when ENABLE_HSTS=true and X-Forwarded-Proto=https
+    const prevHsts = process.env.ENABLE_HSTS;
+    process.env.ENABLE_HSTS = 'true';
+    try {
+      const httpsRes = await fetch(`${baseUrl}/api/health`, {
+        headers: { 'X-Forwarded-Proto': 'https' },
+      });
+      expect(httpsRes.headers.get('strict-transport-security')).toBe(
+        'max-age=31536000; includeSubDomains'
+      );
+    } finally {
+      if (prevHsts === undefined) delete process.env.ENABLE_HSTS;
+      else process.env.ENABLE_HSTS = prevHsts;
+    }
+  });
+
+  it('rejects unsupported HTTP methods on /api/* with 405 Method Not Allowed', async () => {
+    const res = await fetch(`${baseUrl}/api/health`, { method: 'PROPFIND' });
+    expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toContain('GET');
   });
 
   it('returns 400 JSON for malformed JSON payloads', async () => {
@@ -105,22 +135,96 @@ describe('Server Production Hardening', () => {
     expect(res.status).toBe(401);
   });
 
-  it('handles promotional email unsubscribe via POST and GET', async () => {
-    const postRes = await fetch(`${baseUrl}/api/newsletter/unsubscribe`, {
+  it('enforces signed, expiring tokens for newsletter unsubscribe (GET confirmation only, POST executes)', async () => {
+    // 1. Subscribe and receive a signed unsubscribeUrl (not ?email=...)
+    const subRes = await fetch(`${baseUrl}/api/newsletter/subscribe`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'grower@example.com' }),
     });
-    expect(postRes.status).toBe(200);
-    const body = await postRes.json();
-    expect(body.success).toBe(true);
-    expect(body.message).toContain('unsubscribed');
+    expect(subRes.status).toBe(200);
+    const subBody = await subRes.json();
+    expect(subBody.unsubscribeUrl).toContain('/api/newsletter/unsubscribe?token=');
+    expect(subBody.unsubscribeUrl).not.toContain('email=');
 
-    const getRes = await fetch(`${baseUrl}/api/newsletter/unsubscribe?email=grower@example.com`);
+    const parsedUrl = new URL(subBody.unsubscribeUrl);
+    const signedToken = parsedUrl.searchParams.get('token')!;
+    expect(signedToken).toBeTruthy();
+
+    // 2. Plain ?email= parameter on GET is rejected (400)
+    const plainEmailGet = await fetch(`${baseUrl}/api/newsletter/unsubscribe?email=grower@example.com`);
+    expect(plainEmailGet.status).toBe(400);
+
+    // 3. Unauthenticated POST with plain { email } is rejected (401)
+    const unauthPost = await fetch(`${baseUrl}/api/newsletter/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'grower@example.com' }),
+    });
+    expect(unauthPost.status).toBe(401);
+
+    // 4. Tampered token on GET and POST is rejected (400)
+    const tamperedToken = `${signedToken.slice(0, -3)}xxx`;
+    const tamperedGet = await fetch(`${baseUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(tamperedToken)}`);
+    expect(tamperedGet.status).toBe(400);
+
+    const tamperedPost = await fetch(`${baseUrl}/api/newsletter/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tamperedToken }),
+    });
+    expect(tamperedPost.status).toBe(400);
+
+    // 5. Valid GET displays confirmation page with POST form (does not unsubscribe yet)
+    const getRes = await fetch(`${baseUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(signedToken)}`);
     expect(getRes.status).toBe(200);
-    const html = await getRes.text();
-    expect(html).toContain('Unsubscribed');
-    expect(html).toContain('grower@example.com');
+    const confirmHtml = await getRes.text();
+    expect(confirmHtml).toContain('Confirm Unsubscribe');
+    expect(confirmHtml).toContain('method="POST"');
+    expect(confirmHtml).toContain('grower@example.com');
+
+    // 6. Deliberate POST with signed token (form-urlencoded) performs the unsubscribe
+    const postRes = await fetch(`${baseUrl}/api/newsletter/unsubscribe`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'text/html',
+      },
+      body: new URLSearchParams({ token: signedToken }).toString(),
+    });
+    expect(postRes.status).toBe(200);
+    const unsubHtml = await postRes.text();
+    expect(unsubHtml).toContain('Unsubscribed');
+    expect(unsubHtml).toContain('grower@example.com');
+  });
+
+  it('validates weather coordinates, ignores VITE_OPENWEATHER_API_KEY, and rejects invalid upstream responses', async () => {
+    const prevOpenWeather = process.env.OPENWEATHER_API_KEY;
+    const prevViteOpenWeather = process.env.VITE_OPENWEATHER_API_KEY;
+
+    try {
+      // Out-of-range & non-numeric coordinates -> 400
+      const badLat = await fetch(`${baseUrl}/api/weather/current?lat=95&lon=77`);
+      expect(badLat.status).toBe(400);
+
+      const emptyLon = await fetch(`${baseUrl}/api/weather/forecast?lat=17.4&lon=`);
+      expect(emptyLon.status).toBe(400);
+
+      const nanCoord = await fetch(`${baseUrl}/api/weather/current?lat=abc&lon=77`);
+      expect(nanCoord.status).toBe(400);
+
+      // Ignores VITE_OPENWEATHER_API_KEY when OPENWEATHER_API_KEY is missing -> 503
+      delete process.env.OPENWEATHER_API_KEY;
+      process.env.VITE_OPENWEATHER_API_KEY = 'should_not_be_used_server_side';
+      const noKey = await fetch(`${baseUrl}/api/weather/current?lat=17.4&lon=78.4`);
+      expect(noKey.status).toBe(503);
+    } finally {
+      if (prevOpenWeather === undefined) delete process.env.OPENWEATHER_API_KEY;
+      else process.env.OPENWEATHER_API_KEY = prevOpenWeather;
+
+      if (prevViteOpenWeather === undefined) delete process.env.VITE_OPENWEATHER_API_KEY;
+      else process.env.VITE_OPENWEATHER_API_KEY = prevViteOpenWeather;
+    }
   });
 });
 

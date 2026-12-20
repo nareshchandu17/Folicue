@@ -15,7 +15,6 @@ service firebase.storage {
 
     function isModeratorOrAdmin() {
       return isVerifiedMember() && (
-        request.auth.token.email == 'nareshchandu27@gmail.com' ||
         ('role' in request.auth.token && request.auth.token.role in ['moderator', 'admin']) ||
         ('admin' in request.auth.token && request.auth.token.admin == true) ||
         ('moderator' in request.auth.token && request.auth.token.moderator == true)

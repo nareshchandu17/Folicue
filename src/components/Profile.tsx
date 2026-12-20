@@ -1,4 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+} from 'firebase/auth';
 import { useAuth } from '../hooks/useAuth';
 import { useNotifications } from '../hooks/useNotifications';
 import { useVoice } from '../hooks/useVoice';
@@ -235,8 +241,16 @@ export const Profile: React.FC<ProfileProps> = ({
   const [unsubscribedMsg, setUnsubscribedMsg] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const hasPasswordProvider = Boolean(
+    user?.providerData?.some((provider) => provider.providerId === 'password')
+  );
+  const hasGoogleProvider = Boolean(
+    user?.providerData?.some((provider) => provider.providerId === 'google.com')
+  );
 
   const activeTimezone = getUserTimezone(formData.timezone || prefs?.timezone);
 
@@ -693,10 +707,14 @@ export const Profile: React.FC<ProfileProps> = ({
     setIsUnsubscribing(true);
     setUnsubscribedMsg(null);
     try {
+      const token = await user.getIdToken();
       const res = await fetch('/api/newsletter/unsubscribe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: user.email }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -713,9 +731,22 @@ export const Profile: React.FC<ProfileProps> = ({
 
   const handleDeleteAccount = async () => {
     if (!user || deleteConfirmText.trim().toUpperCase() !== 'DELETE' || isDeletingAccount) return;
+    if (hasPasswordProvider && !deletePassword) {
+      setDeleteError('Please enter your current password to re-authenticate before deleting.');
+      return;
+    }
+
     setIsDeletingAccount(true);
     setDeleteError(null);
     try {
+      // SEC-06: Require fresh Firebase reauthentication before irreversible account deletion
+      if (hasPasswordProvider && user.email) {
+        const credential = EmailAuthProvider.credential(user.email, deletePassword);
+        await reauthenticateWithCredential(user, credential);
+      } else if (hasGoogleProvider) {
+        await reauthenticateWithPopup(user, new GoogleAuthProvider());
+      }
+
       const token = await user.getIdToken(true);
       const res = await fetch('/api/account/delete', {
         method: 'POST',
@@ -723,6 +754,7 @@ export const Profile: React.FC<ProfileProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({ confirmation: 'DELETE' }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -736,11 +768,18 @@ export const Profile: React.FC<ProfileProps> = ({
         // ignore storage errors
       }
       setIsDeleteModalOpen(false);
+      setDeletePassword('');
       notify('Account Deleted', 'Your account and personal data have been erased.', 'info');
       await signOut();
       window.location.href = '/';
     } catch (err: any) {
-      setDeleteError(err?.message || 'Could not delete account right now.');
+      if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+        setDeleteError('Incorrect password. Please enter your current password and try again.');
+      } else if (err?.code === 'auth/popup-closed-by-user') {
+        setDeleteError('Re-authentication popup was closed. Please complete sign-in verification to continue.');
+      } else {
+        setDeleteError(err?.message || 'Could not delete account right now.');
+      }
     } finally {
       setIsDeletingAccount(false);
     }
@@ -2003,6 +2042,7 @@ export const Profile: React.FC<ProfileProps> = ({
                   type="button"
                   onClick={() => {
                     setDeleteConfirmText('');
+                    setDeletePassword('');
                     setDeleteError(null);
                     setIsDeleteModalOpen(true);
                   }}
@@ -2052,6 +2092,29 @@ export const Profile: React.FC<ProfileProps> = ({
                 where legally required.
               </p>
 
+              {hasPasswordProvider && (
+                <div className="space-y-1.5">
+                  <label htmlFor="delete-reauth-password" className="text-xs font-semibold text-[var(--text-primary)] block">
+                    Enter your current password to verify your identity:
+                  </label>
+                  <input
+                    id="delete-reauth-password"
+                    type="password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="Current password"
+                    autoComplete="current-password"
+                    className="w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+              )}
+
+              {!hasPasswordProvider && hasGoogleProvider && (
+                <p className="text-[11px] text-[#5A6D57] bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-2.5">
+                  You will be prompted to confirm your Google sign-in before deletion proceeds.
+                </p>
+              )}
+
               <div className="space-y-1.5">
                 <label htmlFor="delete-confirm-input" className="text-xs font-semibold text-[var(--text-primary)] block">
                   Type <strong>DELETE</strong> to confirm:
@@ -2083,7 +2146,11 @@ export const Profile: React.FC<ProfileProps> = ({
                 <button
                   type="button"
                   onClick={handleDeleteAccount}
-                  disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || isDeletingAccount}
+                  disabled={
+                    deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                    (hasPasswordProvider && !deletePassword) ||
+                    isDeletingAccount
+                  }
                   className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                 >
                   {isDeletingAccount ? 'Deleting...' : 'Permanently Delete'}

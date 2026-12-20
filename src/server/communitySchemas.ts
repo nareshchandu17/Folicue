@@ -10,18 +10,49 @@ export const ForumCategorySchema = z.enum([
   'identification',
 ]);
 
+export const MAX_INLINE_COMMUNITY_IMAGE_CHARS = 350_000;
+
+export function isTrustedCommunityImageUrl(val: string): boolean {
+  if (val.startsWith('data:')) {
+    if (val.length > MAX_INLINE_COMMUNITY_IMAGE_CHARS) return false;
+    // Allow only base64 raster images; explicitly reject SVG (XSS vector) and non-base64 data URIs
+    return /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(val);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(val);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol === 'https:') {
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'firebasestorage.googleapis.com' ||
+      host === 'storage.googleapis.com' ||
+      host.endsWith('.firebasestorage.app')
+    );
+  }
+
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export const SafeImageUrlSchema = z
   .string()
-  .max(1000000)
-  .refine(
-    (val) => {
-      if (val.startsWith('https://')) return true;
-      if (val.startsWith('http://127.0.0.1:') || val.startsWith('http://localhost:')) return true;
-      if (val.startsWith('data:image/')) return true;
-      return false;
-    },
-    { message: 'Image URL must be a valid HTTPS or Storage URL.' }
-  )
+  .max(MAX_INLINE_COMMUNITY_IMAGE_CHARS, 'Inline image exceeds maximum allowed size; upload to Firebase Storage instead.')
+  .refine(isTrustedCommunityImageUrl, {
+    message:
+      'Image URL must be a controlled Firebase Storage URL or a valid raster base64 image (JPEG, PNG, WebP, GIF).',
+  })
   .nullable()
   .optional();
 
@@ -29,6 +60,9 @@ export const SafeStoragePathSchema = z
   .string()
   .max(512)
   .regex(/^community\/[a-zA-Z0-9_-]+\/(posts|comments|tips)\/[a-zA-Z0-9_.-]+$/, {
+    message: 'Invalid storage object path.',
+  })
+  .refine((val) => !val.includes('..'), {
     message: 'Invalid storage object path.',
   })
   .nullable()

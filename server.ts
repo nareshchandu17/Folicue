@@ -1,9 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
+import helmet from 'helmet';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
 import cron from 'node-cron';
+import { z } from 'zod';
 import { firebaseAdmin } from './src/services/firebase-admin';
 import { 
   createPaymentOrder, 
@@ -25,17 +27,55 @@ import {
   serverChatWithGardeningExpertStream,
   serverGuestHeroDemoScan
 } from './src/server/geminiService';
-import { authenticateUser, type AuthenticatedUser } from './src/server/authMiddleware';
+import {
+  authenticateUser,
+  requireRecentAuth,
+  requireRevocationCheck,
+  requireVerifiedEmail,
+  type AuthenticatedUser,
+} from './src/server/authMiddleware';
+import { executeDurableAccountDeletion } from './src/server/accountDeletionService';
 import { rateLimitMutation } from './src/server/rateLimiter';
-import { checkUserScanQuota, consumeUserScanQuota } from './src/server/scanQuotaService';
+import {
+  checkUserScanQuota,
+  consumeAiFeatureQuota,
+  consumeUserScanQuota,
+  AiQuotaExceededError,
+  ScanQuotaExceededError,
+} from './src/server/scanQuotaService';
+import {
+  ChatRequestSchema,
+  GuestScanRequestSchema,
+  ImageAnalysisRequestSchema,
+  MediaValidationError,
+  SpeechRequestSchema,
+  TitleRequestSchema,
+  TranscribeRequestSchema,
+  validateAndSanitizeImage,
+  validateAudioPayload,
+} from './src/server/aiValidation';
 import { communityRouter } from './src/server/communityRoutes';
+import {
+  createNewsletterUnsubscribeToken,
+  verifyNewsletterUnsubscribeToken,
+} from './src/server/newsletterToken';
+import {
+  PERMISSIONS_POLICY_HEADER,
+  apiRequestTimeout,
+  buildContentSecurityPolicy,
+  enforceAllowedApiMethods,
+  logSecurityEvent,
+  requestCorrelationMiddleware,
+  shouldEnableHsts,
+} from './src/server/securityAudit';
 import { injectSeoIntoHtml } from './src/seo/pages';
 
-// Extend Express Request interface for raw body and auth user
+// Extend Express Request interface for raw body, correlation ID, and auth user
 declare global {
   namespace Express {
     interface Request {
       rawBody?: Buffer;
+      requestId?: string;
       user?: AuthenticatedUser;
     }
   }
@@ -48,13 +88,35 @@ function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  // Baseline security headers (safe for Firebase Auth popups, Razorpay Checkout, and Vite assets)
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Request correlation IDs (X-Request-Id)
+  app.use(requestCorrelationMiddleware);
+
+  // Helmet security headers (COOP allows Firebase Auth Google OAuth popups)
+  app.use(
+    helmet({
+      frameguard: { action: 'deny' },
+      noSniff: true,
+      referrerPolicy: {
+        policy: 'strict-origin-when-cross-origin',
+      },
+      hsts: false,
+      contentSecurityPolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    })
+  );
+
+  // Tested CSP, Permissions-Policy, and HTTPS-verified HSTS
+  app.use((req, res, next) => {
+    res.setHeader('Content-Security-Policy', buildContentSecurityPolicy());
+    res.setHeader('Permissions-Policy', PERMISSIONS_POLICY_HEADER);
+    if (shouldEnableHsts(req)) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
+
+  // Explicit HTTP method restrictions and bounded request timeouts for /api/*
+  app.use('/api', enforceAllowedApiMethods, apiRequestTimeout());
 
   // Strict CORS for /api/* (allows requests without Origin such as server-to-server Razorpay webhooks)
   app.use('/api', (req, res, next) => {
@@ -81,7 +143,17 @@ function createApp() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key, X-Request-Id');
+    } else {
+      logSecurityEvent({
+        event: 'cors_disallowed_origin',
+        severity: 'warn',
+        requestId: req.requestId,
+        ip: req.ip,
+        method: req.method,
+        path: req.originalUrl,
+        detail: normalizedOrigin,
+      });
     }
 
     if (req.method === 'OPTIONS') {
@@ -90,9 +162,22 @@ function createApp() {
     return next();
   });
 
-  // JSON middleware with raw buffer capture for webhook HMAC verification
+  // Route-scoped 7 MB JSON parser only for media-uploading AI endpoints
+  app.use(
+    [
+      '/api/guest/scan',
+      '/api/gemini/analyze',
+      '/api/gemini/diagnose',
+      '/api/gemini/transcribe',
+      '/api/gemini/title',
+      '/api/gemini/chat',
+    ],
+    express.json({ limit: '7mb' })
+  );
+
+  // Strict 256 KB global JSON limit for all other endpoints (with rawBody capture for webhooks)
   app.use(express.json({
-    limit: '15mb',
+    limit: '256kb',
     verify: (req: any, _res, buf) => {
       req.rawBody = buf;
     }
@@ -155,6 +240,20 @@ messaging.onBackgroundMessage((payload) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
+  // Global IP-based rate limit for anonymous /api/* traffic (authenticated traffic uses per-account limits)
+  app.use(
+    '/api',
+    rateLimitMutation({
+      scope: 'global-anonymous-ip',
+      maxRequests: Number(process.env.ANON_GLOBAL_RATE_LIMIT_PER_MIN || 120),
+      windowMs: 60_000,
+      keyType: 'ip',
+      skip: (req) =>
+        req.path === '/razorpay/webhook' ||
+        Boolean(req.headers.authorization && req.headers.authorization.startsWith('Bearer ')),
+    })
+  );
+
   // ==========================================
   // Community Security & Mutation API
   // ==========================================
@@ -165,32 +264,35 @@ messaging.onBackgroundMessage((payload) => {
   // ==========================================
   const guestScanRateLimiter = rateLimitMutation({
     scope: 'guest-demo-scan',
-    maxRequests: 1,
+    maxRequests: Number(process.env.GUEST_SCAN_DAILY_LIMIT || 1),
     windowMs: 24 * 60 * 60 * 1000,
+    keyType: 'ip',
   });
 
   const guestSpeechRateLimiter = rateLimitMutation({
     scope: 'guest-demo-speech',
     maxRequests: 3,
     windowMs: 24 * 60 * 60 * 1000,
+    keyType: 'ip',
   });
 
   app.post('/api/guest/scan', guestScanRateLimiter, async (req, res) => {
     try {
-      const { image, mimeType, contextNotes } = req.body || {};
-      if (typeof image !== 'string' || !image.trim()) {
-        return res.status(400).json({ error: 'Image data is required for analysis.' });
+      const parsed = GuestScanRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid guest scan request.' });
       }
-      if (image.length > 6_000_000) {
-        return res.status(413).json({ error: 'Image payload is too large. Please upload a smaller photo.' });
-      }
+      const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
       const result = await serverGuestHeroDemoScan(
-        image,
-        typeof mimeType === 'string' ? mimeType : 'image/jpeg',
-        typeof contextNotes === 'string' ? contextNotes.slice(0, 500) : undefined
+        sanitizedImage.base64,
+        sanitizedImage.mimeType,
+        parsed.data.contextNotes
       );
       res.json(result);
     } catch (err: any) {
+      if (err instanceof MediaValidationError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
       console.error('Guest demo scan error:', err);
       res.status(500).json({ error: err.message || 'Failed to analyze plant image.' });
     }
@@ -198,11 +300,11 @@ messaging.onBackgroundMessage((payload) => {
 
   app.post('/api/guest/speech', guestSpeechRateLimiter, async (req, res) => {
     try {
-      const { text } = req.body || {};
-      if (typeof text !== 'string' || !text.trim()) {
-        return res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      const parsed = SpeechRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Text is required for speech synthesis.' });
       }
-      const audio = await serverGenerateSpeech(text.trim().slice(0, 600));
+      const audio = await serverGenerateSpeech(parsed.data.text.slice(0, 600));
       res.json({ audio });
     } catch (err: any) {
       console.error('Guest demo speech error:', err);
@@ -215,6 +317,7 @@ messaging.onBackgroundMessage((payload) => {
     scope: 'newsletter-subscribe',
     maxRequests: 5,
     windowMs: 60 * 60 * 1000,
+    keyType: 'ip',
   });
 
   app.post('/api/newsletter/subscribe', newsletterRateLimiter, async (req, res) => {
@@ -246,7 +349,8 @@ messaging.onBackgroundMessage((payload) => {
     }
 
     const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const unsubscribeUrl = `${baseUrl.replace(/\/+$/, '')}/api/newsletter/unsubscribe?email=${encodeURIComponent(rawEmail)}`;
+    const unsubscribeToken = createNewsletterUnsubscribeToken(rawEmail);
+    const unsubscribeUrl = `${baseUrl.replace(/\/+$/, '')}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
 
     return res.status(200).json({
       success: true,
@@ -255,23 +359,24 @@ messaging.onBackgroundMessage((payload) => {
     });
   });
 
-  app.post('/api/newsletter/unsubscribe', newsletterRateLimiter, async (req, res) => {
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!rawEmail || rawEmail.length > 160 || !emailPattern.test(rawEmail)) {
-      return res.status(400).json({ error: 'Please provide a valid email address.' });
-    }
+  const escapeHtml = (value: string): string =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
 
-    newsletterSubscribers.delete(rawEmail);
-
+  const performNewsletterUnsubscribe = async (email: string) => {
+    newsletterSubscribers.delete(email);
     if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
       try {
         await firebaseAdmin.adminDb
           .collection('newsletterSubscribers')
-          .doc(rawEmail)
+          .doc(email)
           .set(
             {
-              email: rawEmail,
+              email,
               subscribed: false,
               unsubscribedAt: new Date().toISOString(),
             },
@@ -281,41 +386,103 @@ messaging.onBackgroundMessage((payload) => {
         console.warn('Could not update newsletter unsubscribe status in Firestore:', err);
       }
     }
+  };
 
-    return res.status(200).json({
-      success: true,
-      message: `${rawEmail} has been unsubscribed from promotional and seasonal care emails. Essential account and security emails remain active while your account is open.`,
-    });
-  });
+  app.post(
+    '/api/newsletter/unsubscribe',
+    express.urlencoded({ extended: false, limit: '16kb' }),
+    newsletterRateLimiter,
+    async (req, res) => {
+      const wantsHtml = Boolean(
+        req.is('application/x-www-form-urlencoded') ||
+          (req.headers.accept && req.headers.accept.includes('text/html') && !req.headers.accept.includes('application/json'))
+      );
 
+      const rawToken =
+        typeof req.body?.token === 'string'
+          ? req.body.token.trim()
+          : typeof req.query?.token === 'string'
+            ? req.query.token.trim()
+            : '';
+
+      let targetEmail: string | null = null;
+
+      if (rawToken) {
+        const verified = verifyNewsletterUnsubscribeToken(rawToken);
+        if (!verified) {
+          if (wantsHtml) {
+            return res
+              .status(400)
+              .type('html')
+              .send(
+                '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invalid Unsubscribe Link – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Invalid or expired unsubscribe link</h1><p>This unsubscribe link is invalid or has expired. Please use a recent email link or manage your preferences in Account Settings.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>'
+              );
+          }
+          return res.status(400).json({ error: 'Invalid or expired unsubscribe token.' });
+        }
+        targetEmail = verified.email;
+      } else {
+        // Authenticated user unsubscribing their own account email from Profile settings
+        const authHeader = req.headers.authorization;
+        if (authHeader && authHeader.startsWith('Bearer ') && firebaseAdmin?.adminAuth) {
+          const idToken = authHeader.slice(7).trim();
+          try {
+            const decoded = await firebaseAdmin.adminAuth.verifyIdToken(idToken);
+            if (typeof decoded.email === 'string' && decoded.email.trim()) {
+              targetEmail = decoded.email.trim().toLowerCase();
+            }
+          } catch {
+            // Fall through to 401
+          }
+        }
+      }
+
+      if (!targetEmail) {
+        if (wantsHtml) {
+          return res
+            .status(401)
+            .type('html')
+            .send(
+              '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Authorization Required – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Authorization required</h1><p>A valid unsubscribe token or signed-in session is required to unsubscribe.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>'
+            );
+        }
+        return res.status(401).json({ error: 'Valid unsubscribe token or authentication required.' });
+      }
+
+      await performNewsletterUnsubscribe(targetEmail);
+
+      if (wantsHtml) {
+        return res
+          .status(200)
+          .type('html')
+          .send(
+            `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unsubscribed – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Unsubscribed</h1><p><strong>${escapeHtml(targetEmail)}</strong> has been removed from Folicue promotional and seasonal care emails.</p><p>Essential account-security emails remain active while you have an account.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>`
+          );
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: `${targetEmail} has been unsubscribed from promotional and seasonal care emails. Essential account and security emails remain active while your account is open.`,
+      });
+    }
+  );
+
+  // GET displays a confirmation page only; never mutates state (prevents link-scanner auto-unsubscribe)
   app.get('/api/newsletter/unsubscribe', async (req, res) => {
-    const rawEmail = typeof req.query?.email === 'string' ? req.query.email.trim().toLowerCase() : '';
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!rawEmail || rawEmail.length > 160 || !emailPattern.test(rawEmail)) {
-      return res.status(400).type('html').send('<h1>Invalid unsubscribe link</h1><p>Please provide a valid email address.</p>');
-    }
+    const rawToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+    const verified = rawToken ? verifyNewsletterUnsubscribeToken(rawToken) : null;
 
-    newsletterSubscribers.delete(rawEmail);
-    if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
-      try {
-        await firebaseAdmin.adminDb
-          .collection('newsletterSubscribers')
-          .doc(rawEmail)
-          .set(
-            {
-              email: rawEmail,
-              subscribed: false,
-              unsubscribedAt: new Date().toISOString(),
-            },
-            { merge: true }
-          );
-      } catch (err) {
-        console.warn('Could not update newsletter unsubscribe status in Firestore:', err);
-      }
+    if (!verified) {
+      return res
+        .status(400)
+        .type('html')
+        .send(
+          '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invalid Unsubscribe Link – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Invalid or expired unsubscribe link</h1><p>This unsubscribe link is invalid or has expired. Please use a recent email link or manage your email preferences in Account Settings.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>'
+        );
     }
 
     return res.status(200).type('html').send(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unsubscribed – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Unsubscribed</h1><p><strong>${rawEmail.replace(/[<>&"]/g, '')}</strong> has been removed from Folicue promotional and seasonal care emails.</p><p>Essential account-security emails remain active while you have an account.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>`
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Confirm Unsubscribe – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Confirm Unsubscribe</h1><p>Do you want to unsubscribe <strong>${escapeHtml(verified.email)}</strong> from Folicue promotional and seasonal care emails?</p><p style="color:#4B5E52;font-size:14px;">Essential account-security emails remain active while you have an account.</p><form method="POST" action="/api/newsletter/unsubscribe" style="margin-top:20px;"><input type="hidden" name="token" value="${escapeHtml(rawToken)}" /><button type="submit" style="background:#2C4718;color:#FEFEFE;border:none;border-radius:999px;padding:12px 24px;font-size:15px;font-weight:600;cursor:pointer;">Confirm Unsubscribe</button></form><p style="margin-top:20px;"><a href="/" style="color:#2C4718;font-weight:600;">Cancel and return to Folicue</a></p></body></html>`
     );
   });
 
@@ -326,6 +493,25 @@ messaging.onBackgroundMessage((payload) => {
     scope: 'gemini',
     maxRequests: Number(process.env.GEMINI_RATE_LIMIT_MAX || 20),
     windowMs: 60 * 1000,
+    keyType: 'user',
+  });
+  const plantAnalysisRateLimiter = rateLimitMutation({
+    scope: 'gemini-plant-analysis',
+    maxRequests: Number(process.env.GEMINI_ANALYSIS_RATE_LIMIT_PER_MIN || 8),
+    windowMs: 60 * 1000,
+    keyType: 'user',
+  });
+  const speechGenRateLimiter = rateLimitMutation({
+    scope: 'gemini-speech',
+    maxRequests: 5,
+    windowMs: 60 * 1000,
+    keyType: 'user',
+  });
+  const transcribeRateLimiter = rateLimitMutation({
+    scope: 'gemini-transcribe',
+    maxRequests: 5,
+    windowMs: 60 * 1000,
+    keyType: 'user',
   });
 
   app.use('/api/gemini', authenticateUser, geminiRateLimiter);
@@ -340,11 +526,11 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
-  app.post('/api/gemini/analyze', async (req, res) => {
+  app.post('/api/gemini/analyze', requireVerifiedEmail, plantAnalysisRateLimiter, async (req, res) => {
     try {
-      const { image } = req.body;
-      if (!image) {
-        return res.status(400).json({ error: 'Image data is required for analysis.' });
+      const parsed = ImageAnalysisRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Image data is required for analysis.' });
       }
       const quota = await checkUserScanQuota(req.user!.uid);
       if (!quota.allowed) {
@@ -357,20 +543,34 @@ messaging.onBackgroundMessage((payload) => {
           isPro: quota.isPro,
         });
       }
-      const result = await serverAnalyzePlantImage(image);
+      const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
+      const result = await serverAnalyzePlantImage(sanitizedImage.base64);
       await consumeUserScanQuota(req.user!.uid);
       res.json(result);
     } catch (err: any) {
+      if (err instanceof MediaValidationError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err instanceof ScanQuotaExceededError) {
+        return res.status(429).json({
+          error: err.message,
+          code: 'SCAN_QUOTA_EXCEEDED',
+          used: err.used,
+          limit: err.limit,
+          remaining: 0,
+          isPro: err.isPro,
+        });
+      }
       console.error('Gemini image analysis error:', err);
       res.status(500).json({ error: err.message || 'Failed to analyze plant image.' });
     }
   });
 
-  app.post('/api/gemini/diagnose', async (req, res) => {
+  app.post('/api/gemini/diagnose', requireVerifiedEmail, plantAnalysisRateLimiter, async (req, res) => {
     try {
-      const { image } = req.body;
-      if (!image) {
-        return res.status(400).json({ error: 'Image data is required for diagnosis.' });
+      const parsed = ImageAnalysisRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Image data is required for diagnosis.' });
       }
       const quota = await checkUserScanQuota(req.user!.uid);
       if (!quota.allowed) {
@@ -383,49 +583,106 @@ messaging.onBackgroundMessage((payload) => {
           isPro: quota.isPro,
         });
       }
-      const result = await serverDiagnosePlantDisease(image);
+      const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
+      const result = await serverDiagnosePlantDisease(sanitizedImage.base64);
       await consumeUserScanQuota(req.user!.uid);
       res.json(result);
     } catch (err: any) {
+      if (err instanceof MediaValidationError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err instanceof ScanQuotaExceededError) {
+        return res.status(429).json({
+          error: err.message,
+          code: 'SCAN_QUOTA_EXCEEDED',
+          used: err.used,
+          limit: err.limit,
+          remaining: 0,
+          isPro: err.isPro,
+        });
+      }
       console.error('Gemini plant diagnosis error:', err);
       res.status(500).json({ error: err.message || 'Failed to diagnose plant disease.' });
     }
   });
 
-  app.post('/api/gemini/speech', async (req, res) => {
+  app.post('/api/gemini/speech', requireVerifiedEmail, speechGenRateLimiter, async (req, res) => {
     try {
-      const { text } = req.body;
-      if (!text) {
-        return res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      const parsed = SpeechRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Text is required for speech synthesis.' });
       }
-      const audio = await serverGenerateSpeech(text);
+      await consumeAiFeatureQuota(req.user!.uid, 'speech');
+      const audio = await serverGenerateSpeech(parsed.data.text);
       res.json({ audio });
     } catch (err: any) {
+      if (err instanceof AiQuotaExceededError) {
+        return res.status(429).json({
+          error: err.message,
+          code: 'AI_QUOTA_EXCEEDED',
+          feature: err.feature,
+          used: err.used,
+          limit: err.limit,
+        });
+      }
       console.error('Gemini speech error:', err);
       res.status(500).json({ error: err.message || 'Failed to generate speech.' });
     }
   });
 
-  app.post('/api/gemini/transcribe', async (req, res) => {
+  app.post('/api/gemini/transcribe', requireVerifiedEmail, transcribeRateLimiter, async (req, res) => {
     try {
-      const { audio, mimeType } = req.body;
-      if (!audio) {
-        return res.status(400).json({ error: 'Audio data is required for transcription.' });
+      const parsed = TranscribeRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Audio data is required for transcription.' });
       }
-      const text = await serverTranscribeAudio(audio, mimeType);
+      const validatedAudio = validateAudioPayload(parsed.data.audio, parsed.data.mimeType);
+      await consumeAiFeatureQuota(req.user!.uid, 'transcribe');
+      const text = await serverTranscribeAudio(validatedAudio.base64, validatedAudio.mimeType);
       res.json({ text });
     } catch (err: any) {
+      if (err instanceof MediaValidationError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err instanceof AiQuotaExceededError) {
+        return res.status(429).json({
+          error: err.message,
+          code: 'AI_QUOTA_EXCEEDED',
+          feature: err.feature,
+          used: err.used,
+          limit: err.limit,
+        });
+      }
       console.error('Gemini transcription error:', err);
       res.status(500).json({ error: err.message || 'Failed to transcribe audio.' });
     }
   });
 
-  app.post('/api/gemini/title', async (req, res) => {
+  app.post('/api/gemini/title', requireVerifiedEmail, async (req, res) => {
     try {
-      const { message, image } = req.body;
-      const title = await serverGenerateThreadTitle(message || '', image);
+      const parsed = TitleRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid thread title request.' });
+      }
+      const sanitizedImage = parsed.data.image
+        ? (await validateAndSanitizeImage(parsed.data.image)).base64
+        : undefined;
+      await consumeAiFeatureQuota(req.user!.uid, 'title');
+      const title = await serverGenerateThreadTitle(parsed.data.message, sanitizedImage);
       res.json({ title });
     } catch (err: any) {
+      if (err instanceof MediaValidationError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err instanceof AiQuotaExceededError) {
+        return res.status(429).json({
+          error: err.message,
+          code: 'AI_QUOTA_EXCEEDED',
+          feature: err.feature,
+          used: err.used,
+          limit: err.limit,
+        });
+      }
       console.error('Gemini title generation error:', err);
       res.status(500).json({ error: err.message || 'Failed to generate thread title.' });
     }
@@ -433,24 +690,25 @@ messaging.onBackgroundMessage((payload) => {
 
   app.post(
     '/api/gemini/chat',
-    rateLimitMutation({ scope: 'gemini-chat', maxRequests: 12, windowMs: 60_000 }),
+    requireVerifiedEmail,
+    rateLimitMutation({ scope: 'gemini-chat', maxRequests: 12, windowMs: 60_000, keyType: 'user' }),
     async (req, res) => {
     try {
-      const { message, history = [], gardenContext = '', image, isVoiceActive = false } = req.body;
-      if (!message && !image) {
-        return res.status(400).json({ error: 'Message or image is required.' });
+      const parsed = ChatRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid chat request.' });
       }
+      const { message, history, gardenContext, image, isVoiceActive = false } = parsed.data;
+      const sanitizedImage = image ? (await validateAndSanitizeImage(image)).base64 : undefined;
+      await consumeAiFeatureQuota(req.user!.uid, 'chat');
 
-      // Server-side database check (when Firebase Admin is initialized and user is authenticated)
+      // Server-side database check (using req.user.uid already verified by authenticateUser)
       let serverDbContext = '';
-      const authHeader = req.headers.authorization;
-      if (firebaseAdmin?.adminApp && authHeader?.startsWith('Bearer ')) {
+      if (firebaseAdmin?.adminDb && req.user?.uid) {
         try {
-          const token = authHeader.slice(7);
-          const decoded = await firebaseAdmin.adminAuth.verifyIdToken(token);
           const plantsSnap = await firebaseAdmin.adminDb
             .collection('plants')
-            .where('userId', '==', decoded.uid)
+            .where('userId', '==', req.user.uid)
             .limit(20)
             .get();
           if (!plantsSnap.empty) {
@@ -461,7 +719,7 @@ messaging.onBackgroundMessage((payload) => {
             serverDbContext = `SERVER_DATABASE_GARDEN_STATUS (${plantsSnap.size} plants):\n${plantLines.join('\n')}`;
           }
         } catch {
-          // Fall back to client-provided Firestore context if Admin verification fails
+          // Fall back to client-provided Firestore context if DB lookup fails
         }
       }
 
@@ -479,7 +737,7 @@ messaging.onBackgroundMessage((payload) => {
         message,
         history,
         enrichedContext,
-        image,
+        sanitizedImage,
         isVoiceActive
       );
 
@@ -520,74 +778,180 @@ messaging.onBackgroundMessage((payload) => {
   });
 
   // ==========================================
-  // Server-Side Weather Proxy Endpoints
+  // Server-Side Weather Proxy Endpoints (30/min per IP)
   // ==========================================
+  const weatherRateLimiter = rateLimitMutation({
+    scope: 'weather-proxy',
+    maxRequests: 30,
+    windowMs: 60_000,
+    keyType: 'ip',
+  });
 
-  app.get('/api/weather/current', async (req, res) => {
+  const CoordinateSchema = z.object({
+    lat: z.coerce.number().finite().min(-90).max(90),
+    lon: z.coerce.number().finite().min(-180).max(180),
+  });
+
+  const OpenWeatherCurrentSchema = z.object({
+    main: z.object({
+      temp: z.number().finite(),
+      humidity: z.number().finite(),
+    }),
+    weather: z
+      .array(
+        z.object({
+          main: z.string(),
+          icon: z.string(),
+        })
+      )
+      .min(1),
+    name: z.string().default('Unknown'),
+  });
+
+  const OpenWeatherForecastSchema = z.object({
+    list: z
+      .array(
+        z.object({
+          main: z.object({
+            temp: z.number().finite(),
+            humidity: z.number().finite(),
+          }),
+          weather: z
+            .array(
+              z.object({
+                main: z.string(),
+              })
+            )
+            .min(1),
+        })
+      )
+      .min(1),
+  });
+
+  const WEATHER_UPSTREAM_TIMEOUT_MS = 5000;
+
+  async function fetchOpenWeatherJson(
+    endpointPath: '/data/2.5/weather' | '/data/2.5/forecast',
+    coords: { lat: number; lon: number },
+    apiKey: string
+  ): Promise<{ ok: true; data: unknown } | { ok: false; status: number }> {
+    const url = new URL(`https://api.openweathermap.org${endpointPath}`);
+    url.search = new URLSearchParams({
+      lat: String(coords.lat),
+      lon: String(coords.lon),
+      appid: apiKey,
+      units: 'metric',
+    }).toString();
+
+    const response = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(WEATHER_UPSTREAM_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      return { ok: false, status: response.status };
+    }
+    const data = await response.json();
+    return { ok: true, data };
+  }
+
+  app.get('/api/weather/current', weatherRateLimiter, async (req, res) => {
+    const hasRawCoords =
+      typeof req.query.lat === 'string' &&
+      req.query.lat.trim().length > 0 &&
+      typeof req.query.lon === 'string' &&
+      req.query.lon.trim().length > 0;
+    const parsedCoords = hasRawCoords ? CoordinateSchema.safeParse(req.query) : null;
+    if (!parsedCoords?.success) {
+      return res.status(400).json({ error: 'Valid lat (-90..90) and lon (-180..180) coordinates are required.' });
+    }
+    const coords = { lat: Number(parsedCoords.data.lat), lon: Number(parsedCoords.data.lon) };
+
+    const apiKey = process.env.OPENWEATHER_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({ error: 'Weather service is not configured.' });
+    }
+
     try {
-      const { lat, lon } = req.query;
-      if (!lat || !lon) {
-        return res.status(400).json({ error: 'Missing lat or lon query parameters.' });
+      const upstream = await fetchOpenWeatherJson('/data/2.5/weather', coords, apiKey);
+      if (upstream.ok === false) {
+        console.warn('[weather] Upstream current weather failed with status:', upstream.status);
+        return res.status(502).json({ error: 'Weather service is temporarily unavailable.' });
       }
 
-      const apiKey = process.env.OPENWEATHER_API_KEY || process.env.VITE_OPENWEATHER_API_KEY;
-      if (!apiKey) {
-        return res.status(500).json({ error: 'Weather API key not configured on server.' });
+      const parsedData = OpenWeatherCurrentSchema.safeParse(upstream.data);
+      if (!parsedData.success) {
+        console.warn('[weather] Invalid upstream current weather payload');
+        return res.status(502).json({ error: 'Weather service returned an invalid response.' });
       }
 
-      const response = await fetch(
-        `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`
-      );
-
-      if (!response.ok) {
-        return res.status(response.status).json({ error: 'Failed to fetch weather from provider.' });
-      }
-
-      const data = await response.json();
-      res.json({
+      const data = parsedData.data;
+      return res.json({
         temp: Math.round(data.main.temp),
         condition: data.weather[0].main,
         icon: data.weather[0].icon,
         humidity: data.main.humidity,
-        city: data.name
+        city: data.name,
       });
     } catch (err: any) {
-      console.error('Weather fetch error:', err);
-      res.status(500).json({ error: err.message || 'Internal weather service error.' });
+      const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      console.error('[weather] Current weather fetch error:', err?.name || err?.message || err);
+      return res.status(isTimeout ? 504 : 502).json({
+        error: isTimeout
+          ? 'Weather service request timed out. Please try again.'
+          : 'Weather service is temporarily unavailable.',
+      });
     }
   });
 
-  app.get('/api/weather/forecast', async (req, res) => {
+  app.get('/api/weather/forecast', weatherRateLimiter, async (req, res) => {
+    const hasRawCoords =
+      typeof req.query.lat === 'string' &&
+      req.query.lat.trim().length > 0 &&
+      typeof req.query.lon === 'string' &&
+      req.query.lon.trim().length > 0;
+    const parsedCoords = hasRawCoords ? CoordinateSchema.safeParse(req.query) : null;
+    if (!parsedCoords?.success) {
+      return res.status(400).json({ error: 'Valid lat (-90..90) and lon (-180..180) coordinates are required.' });
+    }
+    const coords = { lat: Number(parsedCoords.data.lat), lon: Number(parsedCoords.data.lon) };
+
+    const apiKey = process.env.OPENWEATHER_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({ error: 'Weather forecast service is not configured.' });
+    }
+
     try {
-      const { lat, lon } = req.query;
-      if (!lat || !lon) {
-        return res.status(400).json({ error: 'Missing lat or lon query parameters.' });
+      const upstream = await fetchOpenWeatherJson('/data/2.5/forecast', coords, apiKey);
+      if (upstream.ok === false) {
+        console.warn('[weather] Upstream forecast failed with status:', upstream.status);
+        return res.status(502).json({ error: 'Weather forecast service is temporarily unavailable.' });
       }
 
-      const apiKey = process.env.OPENWEATHER_API_KEY || process.env.VITE_OPENWEATHER_API_KEY;
-      if (!apiKey) {
-        return res.json({ forecast: 'Forecast data unavailable (API key missing).' });
+      const parsedData = OpenWeatherForecastSchema.safeParse(upstream.data);
+      if (!parsedData.success) {
+        console.warn('[weather] Invalid upstream forecast payload');
+        return res.status(502).json({ error: 'Weather forecast service returned an invalid response.' });
       }
 
-      const response = await fetch(
-        `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`
+      const dailyForecasts = parsedData.data.list.slice(0, 24);
+      const avgHumidity = Math.round(
+        dailyForecasts.reduce((acc, curr) => acc + curr.main.humidity, 0) / dailyForecasts.length
       );
+      const maxTemp = Math.max(...dailyForecasts.map((f) => f.main.temp));
+      const rainyIntervals = dailyForecasts.filter((f) =>
+        f.weather[0].main.toLowerCase().includes('rain')
+      ).length;
 
-      if (!response.ok) {
-        return res.json({ forecast: 'Forecast data currently unreachable.' });
-      }
-
-      const data = await response.json();
-      const dailyForecasts = data.list.slice(0, 24);
-      const avgHumidity = Math.round(dailyForecasts.reduce((acc: number, curr: any) => acc + curr.main.humidity, 0) / dailyForecasts.length);
-      const maxTemp = Math.max(...dailyForecasts.map((f: any) => f.main.temp));
-      const rainyIntervals = dailyForecasts.filter((f: any) => f.weather[0].main.toLowerCase().includes('rain')).length;
-
-      const forecast = `3-DAY_PROJECTION:\n  - EXPECTED_PEAK_TEMP: ${Math.round(maxTemp)}°C\n  - AGGREGATE_HUMIDITY_INDEX: ${avgHumidity}%\n  - PRECIPITATION_PROBABILITY: ${rainyIntervals > 0 ? "HIGH" : "LOW"}`;
-      res.json({ forecast });
+      const forecast = `3-DAY_PROJECTION:\n  - EXPECTED_PEAK_TEMP: ${Math.round(maxTemp)}°C\n  - AGGREGATE_HUMIDITY_INDEX: ${avgHumidity}%\n  - PRECIPITATION_PROBABILITY: ${rainyIntervals > 0 ? 'HIGH' : 'LOW'}`;
+      return res.json({ forecast });
     } catch (err: any) {
-      console.error('Weather forecast fetch error:', err);
-      res.json({ forecast: 'Error synthesizing forecast data.' });
+      const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+      console.error('[weather] Forecast fetch error:', err?.name || err?.message || err);
+      return res.status(isTimeout ? 504 : 502).json({
+        error: isTimeout
+          ? 'Weather forecast request timed out.'
+          : 'Weather forecast service is temporarily unavailable.',
+      });
     }
   });
 
@@ -600,8 +964,15 @@ messaging.onBackgroundMessage((payload) => {
     });
   });
 
-  // 2. Authoritative Order Creation Endpoint (Protected)
-  app.post('/api/razorpay/create-order', authenticateUser, async (req, res) => {
+  // 2. Authoritative Order Creation Endpoint (Protected, Verified Email Required, 5/10min per user)
+  const paymentOrderRateLimiter = rateLimitMutation({
+    scope: 'razorpay-create-order',
+    maxRequests: 5,
+    windowMs: 10 * 60 * 1000,
+    keyType: 'user',
+  });
+
+  app.post('/api/razorpay/create-order', authenticateUser, requireVerifiedEmail, paymentOrderRateLimiter, async (req, res) => {
     try {
       const user = req.user!;
       const { planId = 'pro', billingCycle = 'yearly', idempotencyKey: bodyKey } = req.body;
@@ -628,8 +999,8 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
-  // 3. Cryptographic Payment Verification Endpoint (Protected)
-  app.post('/api/razorpay/verify', authenticateUser, async (req, res) => {
+  // 3. Cryptographic Payment Verification Endpoint (Protected, Verified Email Required)
+  app.post('/api/razorpay/verify', authenticateUser, requireVerifiedEmail, async (req, res) => {
     try {
       const user = req.user!;
       const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
@@ -781,72 +1152,55 @@ messaging.onBackgroundMessage((payload) => {
 
   // ==========================================
   // Account & Personal Data Deletion (Erasure)
+  // Requires revocation check, recent auth (auth_time <= 5m), and explicit "DELETE" confirmation.
   // ==========================================
-  app.post('/api/account/delete', authenticateUser, async (req, res) => {
-    const uid = req.user?.uid;
-    const email = req.user?.email?.toLowerCase();
-    if (!uid) {
-      return res.status(401).json({ error: 'Authentication required to delete account.' });
-    }
+  app.post(
+    '/api/account/delete',
+    authenticateUser,
+    requireRevocationCheck,
+    requireRecentAuth(),
+    async (req, res) => {
+      const uid = req.user?.uid;
+      const email = req.user?.email?.toLowerCase();
+      if (!uid) {
+        return res.status(401).json({ error: 'Authentication required to delete account.' });
+      }
 
-    const deletedCollections: string[] = [];
-
-    if (firebaseAdmin?.adminDb) {
-      const db = firebaseAdmin.adminDb;
-      const deleteQueryDocs = async (collectionName: string, field: string, value: string) => {
-        const snap = await db.collection(collectionName).where(field, '==', value).get();
-        if (snap.empty) return;
-        const batch = db.batch();
-        snap.docs.forEach((d) => batch.delete(d.ref));
-        await batch.commit();
-        deletedCollections.push(collectionName);
-      };
+      const confirmation = typeof req.body?.confirmation === 'string' ? req.body.confirmation.trim() : '';
+      if (confirmation !== 'DELETE') {
+        return res.status(400).json({
+          error: 'Explicit confirmation ("DELETE") is required to permanently delete your account.',
+          code: 'CONFIRMATION_REQUIRED',
+        });
+      }
 
       try {
-        await Promise.all([
-          deleteQueryDocs('plants', 'userId', uid),
-          deleteQueryDocs('reminders', 'userId', uid),
-          deleteQueryDocs('chatThreads', 'userId', uid),
-          deleteQueryDocs('notifications', 'userId', uid),
-          deleteQueryDocs('fcmTokens', 'userId', uid),
-          deleteQueryDocs('communityPosts', 'authorId', uid),
-          deleteQueryDocs('communityComments', 'authorId', uid),
-        ]);
+        const result = await executeDurableAccountDeletion({
+          uid,
+          email,
+          onCleanupNewsletter: (targetEmail) => {
+            newsletterSubscribers.delete(targetEmail);
+          },
+        });
 
-        await Promise.all([
-          db.collection('users').doc(uid).delete(),
-          db.collection('scanQuotas').doc(uid).delete(),
-        ]);
-        deletedCollections.push('users', 'scanQuotas');
-
-        if (email) {
-          newsletterSubscribers.delete(email);
-          await db.collection('newsletterSubscribers').doc(email).delete().catch(() => {});
-        }
+        return res.status(200).json({
+          success: true,
+          jobId: result.jobId,
+          status: result.status,
+          deletedAt: result.deletedAt,
+          deletedCollections: result.deletedCollections,
+          deletedCounts: result.deletedCounts,
+          retainedForCompliance:
+            'Razorpay payment transaction IDs and GST tax invoice records (if any) are retained only as required by applicable tax and accounting laws.',
+        });
       } catch (err) {
-        console.error('Error deleting Firestore user data:', err);
-        return res.status(500).json({ error: 'Failed to erase all user data. Please contact support@folicue.com.' });
+        console.error('Error executing durable account deletion job:', err);
+        return res.status(500).json({
+          error: 'Failed to erase all user data. Your deletion job has been recorded and can be retried safely.',
+        });
       }
     }
-
-    if (firebaseAdmin?.adminAuth) {
-      try {
-        await firebaseAdmin.adminAuth.deleteUser(uid);
-        deletedCollections.push('firebaseAuth');
-      } catch (err) {
-        console.error('Error deleting Firebase Auth user:', err);
-        return res.status(500).json({ error: 'Could not delete authentication account. Please re-authenticate and retry.' });
-      }
-    }
-
-    return res.status(200).json({
-      success: true,
-      deletedAt: new Date().toISOString(),
-      deletedCollections,
-      retainedForCompliance:
-        'Razorpay payment transaction IDs and GST tax invoice records (if any) are retained only as required by applicable tax and accounting laws.',
-    });
-  });
+  );
 
   // Explicit JSON 404 for unmatched /api/* routes (before SPA fallback)
   app.all('/api/*', (_req, res) => {
