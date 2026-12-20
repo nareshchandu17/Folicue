@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_MEMORY_BUCKETS,
+  RateLimiterUnavailableError,
   checkAuthenticatedAccountRateLimit,
   clearRateLimitBuckets,
   consumeRateLimit,
   rateLimitMutation,
 } from '../src/server/rateLimiter';
+import { firebaseAdmin } from '../src/services/firebase-admin';
 
 function makeRes() {
   const headers: Record<string, string> = {};
@@ -147,5 +149,81 @@ describe('Distributed Rate Limiter (Redis REST / Firestore / Bounded Memory)', (
 
     const acctA2 = await checkAuthenticatedAccountRateLimit('user_a', 1, 60_000);
     expect(acctA2.allowed).toBe(false);
+  });
+
+  it('fails closed (503 / RateLimiterUnavailableError) on Redis failure when no Firestore is available', async () => {
+    process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'secret_redis_token_must_not_leak';
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error('ECONNREFUSED');
+    }) as unknown as typeof fetch;
+
+    await expect(
+      consumeRateLimit({
+        scope: 'gemini-plant-analysis',
+        identifier: 'user:u1',
+        maxRequests: 8,
+        windowMs: 60_000,
+      })
+    ).rejects.toThrow(RateLimiterUnavailableError);
+
+    const limiter = rateLimitMutation({
+      scope: 'gemini-plant-analysis',
+      maxRequests: 8,
+      windowMs: 60_000,
+      keyType: 'user',
+    });
+    const req: any = { ip: '127.0.0.1', user: { uid: 'u1' }, headers: {} };
+    const res = makeRes();
+    const next = vi.fn();
+    await limiter(req, res, next);
+    expect(res.statusCode).toBe(503);
+    expect(res.body.code).toBe('RATE_LIMITER_UNAVAILABLE');
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('fails closed (503) on Firestore failure when Redis is not configured, and on simultaneous Redis + Firestore failure', async () => {
+    const origDb = firebaseAdmin ? (firebaseAdmin as any).adminDb : undefined;
+    process.env.FORCE_SHARED_RATE_LIMIT = 'true';
+
+    try {
+      // Firestore-only failure
+      if (firebaseAdmin) {
+        (firebaseAdmin as any).adminDb = {
+          collection: () => ({ doc: () => ({}) }),
+          runTransaction: vi.fn(async () => {
+            throw new Error('Firestore 503 UNAVAILABLE');
+          }),
+        };
+      }
+
+      await expect(
+        consumeRateLimit({
+          scope: 'gemini-plant-analysis',
+          identifier: 'user:u1',
+          maxRequests: 8,
+          windowMs: 60_000,
+        })
+      ).rejects.toThrow(RateLimiterUnavailableError);
+
+      // Simultaneous Redis + Firestore failure
+      process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'secret_redis_token';
+      globalThis.fetch = vi.fn(async () => new Response('down', { status: 503 })) as unknown as typeof fetch;
+
+      await expect(
+        consumeRateLimit({
+          scope: 'gemini-diagnose',
+          identifier: 'user:u1',
+          maxRequests: 8,
+          windowMs: 60_000,
+        })
+      ).rejects.toThrow(RateLimiterUnavailableError);
+    } finally {
+      if (firebaseAdmin) {
+        (firebaseAdmin as any).adminDb = origDb;
+      }
+      delete process.env.FORCE_SHARED_RATE_LIMIT;
+    }
   });
 });

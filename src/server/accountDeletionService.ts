@@ -5,21 +5,28 @@ export const ACCOUNT_DELETION_BATCH_SIZE = 400;
 export interface AccountDeletionTarget {
   collection: string;
   field: string;
+  subcollections?: readonly string[];
 }
 
 export const USER_OWNED_COLLECTIONS: readonly AccountDeletionTarget[] = [
-  { collection: 'plants', field: 'userId' },
+  { collection: 'plants', field: 'userId', subcollections: ['healthHistory'] },
+  { collection: 'forumPosts', field: 'userId', subcollections: ['comments'] },
   { collection: 'reminders', field: 'userId' },
-  { collection: 'chatThreads', field: 'userId' },
+  { collection: 'careLogs', field: 'userId' },
+  { collection: 'feedback', field: 'userId' },
   { collection: 'notifications', field: 'userId' },
-  { collection: 'fcmTokens', field: 'userId' },
-  { collection: 'communityPosts', field: 'authorId' },
-  { collection: 'communityComments', field: 'authorId' },
-  { collection: 'communityTips', field: 'authorId' },
+  { collection: 'chatHistory', field: 'userId' },
+  { collection: 'chatThreads', field: 'userId' },
+  { collection: 'communityTips', field: 'userId' },
+  { collection: 'tipVotes', field: 'userId' },
+  { collection: 'forumReports', field: 'userId' },
+  { collection: 'forumLikes', field: 'userId' },
+  { collection: 'communityIdempotency', field: 'uid' },
 ];
 
 export const USER_SINGLE_DOC_COLLECTIONS = [
   'users',
+  'userPreferences',
   'scanQuotas',
   'userRoles',
   'subscriptions',
@@ -33,24 +40,30 @@ export interface DurableDeletionResult {
   deletedCounts: Record<string, number>;
 }
 
+function assertValidUid(uid: string): string {
+  const trimmed = typeof uid === 'string' ? uid.trim() : '';
+  if (!trimmed || trimmed.includes('/') || trimmed.includes('..') || trimmed.length > 128) {
+    throw new Error('Invalid user identifier for account deletion.');
+  }
+  return trimmed;
+}
+
 /**
- * Deletes all documents matching `where(field, '==', value)` in chunked batches
- * of at most `batchSize` (default 400, safely under Firestore's 500-write limit).
+ * Deletes all documents in a subcollection beneath `parentRef` in chunked batches.
  */
-export async function deleteCollectionInChunks(
+async function deleteSubcollectionInChunks(
   db: FirebaseFirestore.Firestore,
-  collectionName: string,
-  field: string,
-  value: string,
+  parentRef: FirebaseFirestore.DocumentReference,
+  subcollectionName: string,
   batchSize = ACCOUNT_DELETION_BATCH_SIZE
 ): Promise<number> {
+  if (typeof parentRef.collection !== 'function') {
+    return 0;
+  }
   let totalDeleted = 0;
-  // Loop until no matching documents remain; each batch stays <= batchSize
-  // so large user collections never exceed Firestore's 500-operation batch limit.
   while (true) {
-    const snap = await db
-      .collection(collectionName)
-      .where(field, '==', value)
+    const snap = await parentRef
+      .collection(subcollectionName)
       .limit(batchSize)
       .get();
 
@@ -73,8 +86,167 @@ export async function deleteCollectionInChunks(
 }
 
 /**
+ * Deletes all documents matching `where(field, '==', value)` in chunked batches
+ * of at most `batchSize` (default 400, safely under Firestore's 500-write limit),
+ * optionally deleting nested subcollections first.
+ */
+export async function deleteCollectionInChunks(
+  db: FirebaseFirestore.Firestore,
+  collectionName: string,
+  field: string,
+  value: string,
+  batchSize = ACCOUNT_DELETION_BATCH_SIZE,
+  subcollections?: readonly string[]
+): Promise<number> {
+  let totalDeleted = 0;
+  while (true) {
+    const snap = await db
+      .collection(collectionName)
+      .where(field, '==', value)
+      .limit(batchSize)
+      .get();
+
+    if (snap.empty) {
+      break;
+    }
+
+    if (subcollections && subcollections.length > 0) {
+      for (const doc of snap.docs) {
+        const data = typeof doc.data === 'function' ? doc.data() : undefined;
+        if (data && data[field] !== undefined && data[field] !== value) {
+          continue;
+        }
+        for (const sub of subcollections) {
+          await deleteSubcollectionInChunks(db, doc.ref, sub, batchSize);
+        }
+      }
+    }
+
+    const batch = db.batch();
+    let batchCount = 0;
+    for (const doc of snap.docs) {
+      const data = typeof doc.data === 'function' ? doc.data() : undefined;
+      if (data && data[field] !== undefined && data[field] !== value) {
+        continue;
+      }
+      batch.delete(doc.ref);
+      batchCount += 1;
+    }
+
+    if (batchCount === 0) {
+      break;
+    }
+
+    await batch.commit();
+    totalDeleted += batchCount;
+
+    if (snap.docs.length < batchSize) {
+      break;
+    }
+  }
+  return totalDeleted;
+}
+
+/**
+ * Deletes all documents in a collection group matching `where(field, '==', value)`
+ * in chunked batches, verifying ownership on each matched document.
+ */
+export async function deleteCollectionGroupInChunks(
+  db: FirebaseFirestore.Firestore,
+  collectionGroupName: string,
+  field: string,
+  value: string,
+  batchSize = ACCOUNT_DELETION_BATCH_SIZE
+): Promise<number> {
+  if (typeof (db as any).collectionGroup !== 'function') {
+    return 0;
+  }
+
+  let totalDeleted = 0;
+  while (true) {
+    const snap = await (db as any)
+      .collectionGroup(collectionGroupName)
+      .where(field, '==', value)
+      .limit(batchSize)
+      .get();
+
+    if (snap.empty) {
+      break;
+    }
+
+    const batch = db.batch();
+    let batchCount = 0;
+    for (const doc of snap.docs) {
+      const data = typeof doc.data === 'function' ? doc.data() : undefined;
+      if (!data || data[field] !== value) {
+        continue;
+      }
+      batch.delete(doc.ref);
+      batchCount += 1;
+    }
+
+    if (batchCount === 0) {
+      break;
+    }
+
+    await batch.commit();
+    totalDeleted += batchCount;
+
+    if (snap.docs.length < batchSize) {
+      break;
+    }
+  }
+  return totalDeleted;
+}
+
+/**
+ * Deletes all Firebase Storage objects owned by `uid` under `community/{uid}/`.
+ */
+export async function deleteUserStorageMedia(uid: string): Promise<number> {
+  const safeUid = assertValidUid(uid);
+  const storage = firebaseAdmin?.adminStorage as any;
+  if (!storage || typeof storage.bucket !== 'function') {
+    return 0;
+  }
+
+  const bucket = storage.bucket();
+  if (!bucket || typeof bucket.getFiles !== 'function') {
+    return 0;
+  }
+
+  const prefix = `community/${safeUid}/`;
+  let deletedCount = 0;
+  let pageToken: string | undefined;
+
+  do {
+    const response = await bucket.getFiles({
+      prefix,
+      maxResults: 500,
+      autoPaginate: false,
+      ...(pageToken ? { pageToken } : {}),
+    });
+
+    const files = Array.isArray(response) ? response[0] || [] : [];
+    const nextQuery = Array.isArray(response) ? response[1] : undefined;
+
+    for (const file of files) {
+      const fileName = typeof file?.name === 'string' ? file.name : '';
+      if (!fileName.startsWith(prefix)) {
+        continue;
+      }
+      await file.delete({ ignoreNotFound: true });
+      deletedCount += 1;
+    }
+
+    pageToken = nextQuery && typeof nextQuery.pageToken === 'string' ? nextQuery.pageToken : undefined;
+  } while (pageToken);
+
+  return deletedCount;
+}
+
+/**
  * Executes a durable, resumable account erasure job tracked in `accountDeletionJobs/{uid}`.
- * Safe across large collections (>500 docs) and partial-failure retries.
+ * Safe across large collections (>500 docs), nested subcollections, Storage media, and partial-failure retries.
  */
 export async function executeDurableAccountDeletion(params: {
   uid: string;
@@ -82,7 +254,8 @@ export async function executeDurableAccountDeletion(params: {
   onCleanupNewsletter?: (email: string) => void;
   batchSize?: number;
 }): Promise<DurableDeletionResult> {
-  const { uid, email, onCleanupNewsletter, batchSize = ACCOUNT_DELETION_BATCH_SIZE } = params;
+  const uid = assertValidUid(params.uid);
+  const { email, onCleanupNewsletter, batchSize = ACCOUNT_DELETION_BATCH_SIZE } = params;
   const db = firebaseAdmin?.adminDb;
   const auth = firebaseAdmin?.adminAuth;
   const nowIso = new Date().toISOString();
@@ -118,10 +291,24 @@ export async function executeDurableAccountDeletion(params: {
       { merge: true }
     );
 
+    const persistStep = async (stepKey: string) => {
+      completedSet.add(stepKey);
+      await jobRef.set(
+        {
+          updatedAt: new Date().toISOString(),
+          completedCollections: Array.from(completedSet),
+          deletedCounts,
+        },
+        { merge: true }
+      );
+    };
+
     try {
       for (const target of USER_OWNED_COLLECTIONS) {
         if (completedSet.has(target.collection)) {
-          deletedCollections.push(target.collection);
+          if ((deletedCounts[target.collection] ?? 0) > 0) {
+            deletedCollections.push(target.collection);
+          }
           continue;
         }
         const count = await deleteCollectionInChunks(
@@ -129,21 +316,66 @@ export async function executeDurableAccountDeletion(params: {
           target.collection,
           target.field,
           uid,
-          batchSize
+          batchSize,
+          target.subcollections
         );
         deletedCounts[target.collection] = count;
-        completedSet.add(target.collection);
         if (count > 0) {
           deletedCollections.push(target.collection);
         }
-        await jobRef.set(
-          {
-            updatedAt: new Date().toISOString(),
-            completedCollections: Array.from(completedSet),
-            deletedCounts,
-          },
-          { merge: true }
+        await persistStep(target.collection);
+      }
+
+      if (!completedSet.has('comments_collection_group')) {
+        const groupCommentCount = await deleteCollectionGroupInChunks(
+          db,
+          'comments',
+          'userId',
+          uid,
+          batchSize
         );
+        deletedCounts.comments = groupCommentCount;
+        if (groupCommentCount > 0) {
+          deletedCollections.push('comments');
+        }
+        await persistStep('comments_collection_group');
+      } else if ((deletedCounts.comments ?? 0) > 0) {
+        deletedCollections.push('comments');
+      }
+
+      if (!completedSet.has('user_nested_subcollections')) {
+        const appStateCount = await deleteSubcollectionInChunks(
+          db,
+          db.collection('users').doc(uid),
+          'appState',
+          batchSize
+        );
+        const quotaReservationsCount = await deleteSubcollectionInChunks(
+          db,
+          db.collection('scanQuotas').doc(uid),
+          'reservations',
+          batchSize
+        );
+        deletedCounts['users/appState'] = appStateCount;
+        deletedCounts['scanQuotas/reservations'] = quotaReservationsCount;
+        if (appStateCount > 0) {
+          deletedCollections.push('users/appState');
+        }
+        if (quotaReservationsCount > 0) {
+          deletedCollections.push('scanQuotas/reservations');
+        }
+        await persistStep('user_nested_subcollections');
+      }
+
+      if (!completedSet.has('storage_media')) {
+        const storageCount = await deleteUserStorageMedia(uid);
+        deletedCounts.storageMedia = storageCount;
+        if (storageCount > 0) {
+          deletedCollections.push('storageMedia');
+        }
+        await persistStep('storage_media');
+      } else if ((deletedCounts.storageMedia ?? 0) > 0) {
+        deletedCollections.push('storageMedia');
       }
 
       if (!completedSet.has('user_single_docs')) {
@@ -152,18 +384,15 @@ export async function executeDurableAccountDeletion(params: {
           batch.delete(db.collection(col).doc(uid));
         }
         if (email) {
-          batch.delete(db.collection('newsletterSubscribers').doc(email));
+          const normalizedEmail = email.trim().toLowerCase();
+          batch.delete(db.collection('newsletterSubscribers').doc(normalizedEmail));
+          if (normalizedEmail !== email) {
+            batch.delete(db.collection('newsletterSubscribers').doc(email));
+          }
         }
         await batch.commit();
-        completedSet.add('user_single_docs');
         deletedCollections.push('users', 'scanQuotas');
-        await jobRef.set(
-          {
-            updatedAt: new Date().toISOString(),
-            completedCollections: Array.from(completedSet),
-          },
-          { merge: true }
-        );
+        await persistStep('user_single_docs');
       } else {
         deletedCollections.push('users', 'scanQuotas');
       }
@@ -201,6 +430,8 @@ export async function executeDurableAccountDeletion(params: {
                 status: 'failed',
                 updatedAt: new Date().toISOString(),
                 lastError: err instanceof Error ? err.message : String(err),
+                completedCollections: Array.from(completedSet),
+                deletedCounts,
               },
               { merge: true }
             )

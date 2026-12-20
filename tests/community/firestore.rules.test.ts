@@ -276,6 +276,13 @@ describe.skipIf(!hasFirestoreEmulator)('Community Firestore Security Rules', () 
 
   it('12. Authorized moderator can moderate content', async () => {
     await seedPost('post_mod_test');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'userRoles', 'mod1'), {
+        uid: 'mod1',
+        role: 'moderator',
+        revoked: false,
+      });
+    });
     const modDb = authedDb('mod1', { role: 'moderator', moderator: true });
     await assertSucceeds(updateDoc(doc(modDb, 'forumPosts', 'post_mod_test'), { isPinned: true }));
     await assertSucceeds(updateDoc(doc(modDb, 'forumPosts', 'post_mod_test'), { status: 'hidden' }));
@@ -283,6 +290,11 @@ describe.skipIf(!hasFirestoreEmulator)('Community Firestore Security Rules', () 
 
   it('13. Authorized admin can process moderation reports', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'userRoles', 'admin1'), {
+        uid: 'admin1',
+        role: 'admin',
+        revoked: false,
+      });
       await setDoc(doc(ctx.firestore(), 'forumReports', 'rep_admin'), {
         userId: 'member1',
         targetType: 'post',

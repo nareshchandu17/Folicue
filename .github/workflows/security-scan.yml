@@ -32,7 +32,7 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
       - name: Run Firebase Emulator Security Rules Suite
-        run: npx firebase emulators:exec --only firestore "npx vitest run tests/security.rules.test.ts tests/community/firestore.rules.test.ts"
+        run: npx firebase emulators:exec --only firestore,storage "npx vitest run tests/security.rules.test.ts tests/community/firestore.rules.test.ts"
 
   owasp-zap-staging:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.staging_url != '' }}

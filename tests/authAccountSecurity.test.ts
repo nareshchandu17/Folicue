@@ -341,4 +341,31 @@ describe('SEC-06 through SEC-10 — Auth, Role & Account Deletion Hardening', ()
     requireVerifiedEmail(reqVerified, resVerified, nextVerified);
     expect(nextVerified).toHaveBeenCalled();
   });
+
+  it('Authoritative Roles: ignores stale admin/moderator claims when userRoles/{uid} is deleted, revoked, or legacy-only', async () => {
+    // Deleted userRoles doc -> member even with stale admin/moderator claims
+    mockRoleDocGet.mockResolvedValueOnce({ exists: false });
+    mockLegacyAdminDocGet.mockResolvedValueOnce({ exists: true }); // legacy admins doc must be ignored
+
+    const deletedRes = await resolveAuthoritativeRoleWithStatus(
+      'uid_deleted_role',
+      'oldadmin@folicue.ai',
+      true,
+      { role: 'admin', admin: true, moderator: true }
+    );
+    expect(deletedRes).toEqual({ role: 'member', lookupFailed: false });
+
+    // Revoked userRoles doc -> member even with stale claims
+    mockRoleDocGet.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ role: 'admin', revoked: true }),
+    });
+    const revokedRes = await resolveAuthoritativeRoleWithStatus(
+      'uid_revoked_role',
+      'revoked@folicue.ai',
+      true,
+      { role: 'admin', admin: true }
+    );
+    expect(revokedRes).toEqual({ role: 'member', lookupFailed: false });
+  });
 });

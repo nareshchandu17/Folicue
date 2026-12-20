@@ -14,11 +14,10 @@ service firebase.storage {
     }
 
     function isModeratorOrAdmin() {
-      return isVerifiedMember() && (
-        ('role' in request.auth.token && request.auth.token.role in ['moderator', 'admin']) ||
-        ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('moderator' in request.auth.token && request.auth.token.moderator == true)
-      );
+      return isVerifiedMember()
+        && firestore.exists(/databases/(default)/documents/userRoles/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/userRoles/$(request.auth.uid)).data.revoked != true
+        && firestore.get(/databases/(default)/documents/userRoles/$(request.auth.uid)).data.role in ['moderator', 'admin'];
     }
 
     function isValidCommunityImage() {

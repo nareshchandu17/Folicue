@@ -175,4 +175,66 @@ describe('Release-Blocking HTTP Security Test Cases', () => {
     const body = await res.json();
     expect(body.code).toBe('RECENT_AUTH_REQUIRED');
   });
+
+  it('503 RATE_LIMITER_UNAVAILABLE on Gemini AI scan & diagnosis endpoints when shared rate limiting fails', async () => {
+    mockAuth({
+      uid: 'verified_user_rate_503',
+      email: 'verified503@folicue.ai',
+      email_verified: true,
+      iat: Math.floor(Date.now() / 1000),
+      auth_time: Math.floor(Date.now() / 1000),
+    });
+
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const prevForce = process.env.FORCE_SHARED_RATE_LIMIT;
+    const origFetch = globalThis.fetch;
+
+    process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test_token';
+    process.env.FORCE_SHARED_RATE_LIMIT = 'true';
+
+    // Simulate Redis REST outage only for Redis URL while letting local server fetch through
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = typeof input === 'string' ? input : input.toString();
+      if (urlStr.startsWith('https://redis.example.upstash.io')) {
+        throw new Error('Redis connection failed');
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const analyzeRes = await fetch(`${baseUrl}/api/gemini/analyze`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-mock-token',
+        },
+        body: JSON.stringify({ image: 'dGVzdA==' }),
+      });
+      expect(analyzeRes.status).toBe(503);
+      const analyzeBody = await analyzeRes.json();
+      expect(analyzeBody.code).toBe('RATE_LIMITER_UNAVAILABLE');
+
+      const diagnoseRes = await fetch(`${baseUrl}/api/gemini/diagnose`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-mock-token',
+        },
+        body: JSON.stringify({ image: 'dGVzdA==' }),
+      });
+      expect(diagnoseRes.status).toBe(503);
+      const diagnoseBody = await diagnoseRes.json();
+      expect(diagnoseBody.code).toBe('RATE_LIMITER_UNAVAILABLE');
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      if (prevToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+      if (prevForce === undefined) delete process.env.FORCE_SHARED_RATE_LIMIT;
+      else process.env.FORCE_SHARED_RATE_LIMIT = prevForce;
+    }
+  });
 });

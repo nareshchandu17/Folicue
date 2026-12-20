@@ -9,22 +9,16 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true; 
     }
     function isAdmin() {
-      return isSignedIn() && (
-        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
-        ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (exists(/databases/$(database)/documents/userRoles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role == 'admin')
-      );
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.revoked != true
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role == 'admin';
     }
     function isModerator() {
-      return isSignedIn() && (
-        isAdmin() ||
-        ('role' in request.auth.token && request.auth.token.role == 'moderator') ||
-        ('moderator' in request.auth.token && request.auth.token.moderator == true) ||
-        (exists(/databases/$(database)/documents/userRoles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role in ['moderator', 'admin'])
-      );
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.revoked != true
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role in ['moderator', 'admin'];
     }
     function incoming() { return request.resource.data; }
     function existing() { return resource == null ? null : resource.data; }
@@ -37,8 +31,7 @@ service cloud.firestore {
     }
 
     match /admins/{userId} {
-      allow get: if isSignedIn() && request.auth.uid == userId;
-      allow list, create, update, delete: if false;
+      allow read, write: if false;
     }
     
     function isValidFeedback(data) {

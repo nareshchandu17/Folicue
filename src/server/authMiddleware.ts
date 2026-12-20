@@ -1,6 +1,6 @@
 import type express from 'express';
 import { firebaseAdmin } from '../services/firebase-admin';
-import { checkAuthenticatedAccountRateLimit } from './rateLimiter';
+import { checkAuthenticatedAccountRateLimit, RateLimiterUnavailableError } from './rateLimiter';
 import { logSecurityEvent } from './securityAudit';
 import type { CommunityRole } from '../types/forum';
 
@@ -41,48 +41,38 @@ export interface RoleResolutionResult {
 /**
  * Resolves the authoritative role for an authenticated user and reports whether
  * the Firestore role lookup failed (so privileged operations can fail closed).
- * Never grants privileges based on email address or stale claims on DB failure.
+ * Uses server-managed `userRoles/{uid}` as the single source of truth; never grants
+ * privileges from stale Firebase custom claims, legacy `admins` docs, or email addresses.
  */
 export async function resolveAuthoritativeRoleWithStatus(
   uid: string,
   _email: string | undefined,
   _emailVerified: boolean,
-  claims: Record<string, unknown> = {}
+  _claims: Record<string, unknown> = {}
 ): Promise<RoleResolutionResult> {
   const db = firebaseAdmin?.adminDb;
-  if (db) {
-    try {
-      const roleSnap = await db.collection('userRoles').doc(uid).get();
-      if (roleSnap.exists) {
-        const roleData = roleSnap.data();
-        if (roleData?.revoked === true) {
-          return { role: 'member', lookupFailed: false };
-        }
-        const dbRole = normalizeRole(roleData?.role);
-        if (dbRole) {
-          return { role: dbRole, lookupFailed: false };
-        }
-      }
-
-      const legacyAdminSnap = await db.collection('admins').doc(uid).get();
-      if (legacyAdminSnap.exists) {
-        return { role: 'admin', lookupFailed: false };
-      }
-    } catch (err) {
-      console.error('[authMiddleware] Role lookup failed in Firestore; failing closed for privileged roles:', {
-        uid,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { role: 'member', lookupFailed: true };
-    }
+  if (!db) {
+    return { role: 'member', lookupFailed: true };
   }
 
-  const claimRole = normalizeRole(claims.role);
-  if (claimRole) return { role: claimRole, lookupFailed: false };
-  if (claims.admin === true) return { role: 'admin', lookupFailed: false };
-  if (claims.moderator === true) return { role: 'moderator', lookupFailed: false };
-
-  return { role: 'member', lookupFailed: false };
+  try {
+    const roleSnap = await db.collection('userRoles').doc(uid).get();
+    if (!roleSnap.exists) {
+      return { role: 'member', lookupFailed: false };
+    }
+    const roleData = roleSnap.data();
+    if (roleData?.revoked === true) {
+      return { role: 'member', lookupFailed: false };
+    }
+    const dbRole = normalizeRole(roleData?.role);
+    return { role: dbRole ?? 'member', lookupFailed: false };
+  } catch (err) {
+    console.error('[authMiddleware] Role lookup failed in Firestore; failing closed for privileged roles:', {
+      uid,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { role: 'member', lookupFailed: true };
+  }
 }
 
 /**
@@ -153,12 +143,22 @@ export async function authenticateUser(
       };
 
       if (!(process.env.NODE_ENV === 'test' && process.env.DISABLE_RATE_LIMIT === 'true')) {
-        const accountLimit = await checkAuthenticatedAccountRateLimit(decoded.uid);
-        if (!accountLimit.allowed) {
-          res.setHeader('Retry-After', String(accountLimit.retryAfterSec));
-          return res.status(429).json({
-            error: `Account rate limit exceeded. Please wait ${accountLimit.retryAfterSec}s before trying again.`,
-          });
+        try {
+          const accountLimit = await checkAuthenticatedAccountRateLimit(decoded.uid);
+          if (!accountLimit.allowed) {
+            res.setHeader('Retry-After', String(accountLimit.retryAfterSec));
+            return res.status(429).json({
+              error: `Account rate limit exceeded. Please wait ${accountLimit.retryAfterSec}s before trying again.`,
+            });
+          }
+        } catch (rateErr) {
+          if (rateErr instanceof RateLimiterUnavailableError) {
+            return res.status(503).json({
+              error: rateErr.message,
+              code: 'RATE_LIMITER_UNAVAILABLE',
+            });
+          }
+          throw rateErr;
         }
       }
 
@@ -317,11 +317,6 @@ export function requireRole(...allowedRoles: CommunityRole[]) {
             });
           }
           liveRole = data?.revoked === true ? 'member' : (normalizeRole(data?.role) ?? 'member');
-        } else {
-          const legacyAdminSnap = await db.collection('admins').doc(req.user.uid).get();
-          if (legacyAdminSnap.exists) {
-            liveRole = 'admin';
-          }
         }
         req.user.role = liveRole;
       } catch (err) {

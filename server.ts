@@ -38,8 +38,11 @@ import { executeDurableAccountDeletion } from './src/server/accountDeletionServi
 import { rateLimitMutation } from './src/server/rateLimiter';
 import {
   checkUserScanQuota,
+  commitUserScanQuota,
   consumeAiFeatureQuota,
   consumeUserScanQuota,
+  releaseUserScanQuota,
+  reserveUserScanQuota,
   AiQuotaExceededError,
   ScanQuotaExceededError,
 } from './src/server/scanQuotaService';
@@ -532,21 +535,21 @@ messaging.onBackgroundMessage((payload) => {
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Image data is required for analysis.' });
       }
-      const quota = await checkUserScanQuota(req.user!.uid);
-      if (!quota.allowed) {
-        return res.status(429).json({
-          error: `Monthly scan limit reached (${quota.used}/${quota.limit}). Upgrade to Grower for 30 scans per month.`,
-          code: 'SCAN_QUOTA_EXCEEDED',
-          used: quota.used,
-          limit: quota.limit,
-          remaining: 0,
-          isPro: quota.isPro,
-        });
+      const idempotencyKey = typeof req.headers['x-idempotency-key'] === 'string'
+        ? req.headers['x-idempotency-key'].trim() || undefined
+        : undefined;
+      const reservation = await reserveUserScanQuota(req.user!.uid, idempotencyKey);
+      try {
+        const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
+        const result = await serverAnalyzePlantImage(sanitizedImage.base64);
+        await commitUserScanQuota(req.user!.uid, reservation.reservationId);
+        res.json(result);
+      } catch (innerErr) {
+        await releaseUserScanQuota(req.user!.uid, reservation.reservationId).catch((releaseErr) =>
+          console.error('Failed to release scan quota reservation:', releaseErr)
+        );
+        throw innerErr;
       }
-      const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
-      const result = await serverAnalyzePlantImage(sanitizedImage.base64);
-      await consumeUserScanQuota(req.user!.uid);
-      res.json(result);
     } catch (err: any) {
       if (err instanceof MediaValidationError) {
         return res.status(err.statusCode).json({ error: err.message });
@@ -572,21 +575,21 @@ messaging.onBackgroundMessage((payload) => {
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Image data is required for diagnosis.' });
       }
-      const quota = await checkUserScanQuota(req.user!.uid);
-      if (!quota.allowed) {
-        return res.status(429).json({
-          error: `Monthly scan limit reached (${quota.used}/${quota.limit}). Upgrade to Grower for 30 scans per month.`,
-          code: 'SCAN_QUOTA_EXCEEDED',
-          used: quota.used,
-          limit: quota.limit,
-          remaining: 0,
-          isPro: quota.isPro,
-        });
+      const idempotencyKey = typeof req.headers['x-idempotency-key'] === 'string'
+        ? req.headers['x-idempotency-key'].trim() || undefined
+        : undefined;
+      const reservation = await reserveUserScanQuota(req.user!.uid, idempotencyKey);
+      try {
+        const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
+        const result = await serverDiagnosePlantDisease(sanitizedImage.base64);
+        await commitUserScanQuota(req.user!.uid, reservation.reservationId);
+        res.json(result);
+      } catch (innerErr) {
+        await releaseUserScanQuota(req.user!.uid, reservation.reservationId).catch((releaseErr) =>
+          console.error('Failed to release scan quota reservation:', releaseErr)
+        );
+        throw innerErr;
       }
-      const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
-      const result = await serverDiagnosePlantDisease(sanitizedImage.base64);
-      await consumeUserScanQuota(req.user!.uid);
-      res.json(result);
     } catch (err: any) {
       if (err instanceof MediaValidationError) {
         return res.status(err.statusCode).json({ error: err.message });

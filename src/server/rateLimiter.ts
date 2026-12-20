@@ -10,7 +10,18 @@ export interface RateLimitOptions {
   maxRequests: number;
   windowMs: number;
   keyType?: RateLimitKeyType;
+  failClosed?: boolean;
   skip?: (req: express.Request) => boolean;
+}
+
+export class RateLimiterUnavailableError extends Error {
+  constructor(
+    public scope: string,
+    message = 'Rate limiting service is temporarily unavailable. Please try again shortly.'
+  ) {
+    super(message);
+    this.name = 'RateLimiterUnavailableError';
+  }
 }
 
 export interface RateLimitResult {
@@ -225,8 +236,9 @@ async function consumeFirestoreRateLimit(
  * Shared/distributed fixed-window rate limit check.
  * Priority:
  * 1. Redis REST (`UPSTASH_REDIS_REST_URL` / `REDIS_REST_URL`)
- * 2. Firestore atomic transaction (`rateLimits/{hash}`) in production or emulator
- * 3. Bounded LRU in-memory fallback (`MAX_MEMORY_BUCKETS`)
+ * 2. Firestore atomic transaction (`rateLimits/{hash}`)
+ * 3. Fail closed (503) if `failClosed` is true (default) and all shared providers fail
+ *    or are unavailable outside isolated unit tests.
  */
 export async function consumeRateLimit(params: {
   scope: string;
@@ -234,13 +246,17 @@ export async function consumeRateLimit(params: {
   maxRequests: number;
   windowMs: number;
   now?: number;
+  failClosed?: boolean;
 }): Promise<RateLimitResult> {
-  const { scope, identifier, maxRequests, windowMs } = params;
+  const { scope, identifier, maxRequests, windowMs, failClosed = true } = params;
   const now = params.now ?? Date.now();
   const hashedKey = hashBucketKey(scope, identifier);
 
+  let providerAttempted = false;
+
   const redisConfig = getRedisRestConfig();
   if (redisConfig) {
+    providerAttempted = true;
     try {
       return await consumeRedisRestRateLimit(
         redisConfig,
@@ -250,15 +266,21 @@ export async function consumeRateLimit(params: {
         now
       );
     } catch (err) {
-      console.warn('[rateLimiter] Redis REST error, falling back:', err instanceof Error ? err.message : err);
+      console.error('[rateLimiter] Shared Redis REST provider failed:', {
+        scope,
+        error: err instanceof Error ? err.message : 'Unknown Redis error',
+      });
     }
   }
 
   const canUseFirestore =
     Boolean(firebaseAdmin?.adminDb) &&
-    (process.env.NODE_ENV !== 'test' || Boolean(process.env.FIRESTORE_EMULATOR_HOST));
+    (process.env.NODE_ENV !== 'test' ||
+      Boolean(process.env.FIRESTORE_EMULATOR_HOST) ||
+      process.env.FORCE_SHARED_RATE_LIMIT === 'true');
 
   if (canUseFirestore && firebaseAdmin?.adminDb) {
+    providerAttempted = true;
     try {
       return await consumeFirestoreRateLimit(
         firebaseAdmin.adminDb,
@@ -269,8 +291,22 @@ export async function consumeRateLimit(params: {
         now
       );
     } catch (err) {
-      console.warn('[rateLimiter] Firestore transaction error, falling back:', err instanceof Error ? err.message : err);
+      console.error('[rateLimiter] Shared Firestore provider failed:', {
+        scope,
+        error: err instanceof Error ? err.message : 'Unknown Firestore error',
+      });
     }
+  }
+
+  // Never silently fall back to per-instance memory in non-test environments,
+  // or when a configured/forced shared provider failed.
+  const allowTestMemoryFallback =
+    process.env.NODE_ENV === 'test' &&
+    !providerAttempted &&
+    process.env.FORCE_SHARED_RATE_LIMIT !== 'true';
+
+  if (failClosed && !allowTestMemoryFallback) {
+    throw new RateLimiterUnavailableError(scope);
   }
 
   return consumeMemoryRateLimit(hashedKey, maxRequests, windowMs, now);
@@ -278,10 +314,12 @@ export async function consumeRateLimit(params: {
 
 /**
  * Express middleware enforcing distributed rate limiting per IP or authenticated user.
+ * Fails closed with HTTP 503 when shared rate-limit providers are unavailable.
  * Disabled only when NODE_ENV === 'test' AND DISABLE_RATE_LIMIT === 'true'.
  */
 export function rateLimitMutation(options: RateLimitOptions) {
   const keyType: RateLimitKeyType = options.keyType ?? 'auto';
+  const failClosed = options.failClosed ?? true;
 
   return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (process.env.NODE_ENV === 'test' && process.env.DISABLE_RATE_LIMIT === 'true') {
@@ -292,12 +330,24 @@ export function rateLimitMutation(options: RateLimitOptions) {
     }
 
     const identifier = resolveIdentifier(req, keyType);
-    const result = await consumeRateLimit({
-      scope: options.scope,
-      identifier,
-      maxRequests: options.maxRequests,
-      windowMs: options.windowMs,
-    });
+    let result: RateLimitResult;
+    try {
+      result = await consumeRateLimit({
+        scope: options.scope,
+        identifier,
+        maxRequests: options.maxRequests,
+        windowMs: options.windowMs,
+        failClosed,
+      });
+    } catch (err) {
+      if (err instanceof RateLimiterUnavailableError) {
+        return res.status(503).json({
+          error: err.message,
+          code: 'RATE_LIMITER_UNAVAILABLE',
+        });
+      }
+      throw err;
+    }
 
     res.setHeader('X-RateLimit-Limit', String(result.limit));
     res.setHeader('X-RateLimit-Remaining', String(result.remaining));
