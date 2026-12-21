@@ -124,6 +124,43 @@ export async function authenticateUser(
       const decoded = await firebaseAdmin.adminAuth.verifyIdToken(token);
       const email = decoded.email || '';
       const emailVerified = Boolean(decoded.email_verified);
+
+      // Authoritative account deletion lock: block existing sessions once erasure begins.
+      const requestPath =
+        typeof req.originalUrl === 'string'
+          ? req.originalUrl
+          : typeof req.url === 'string'
+            ? req.url
+            : '';
+      if (
+        firebaseAdmin?.adminDb &&
+        req.method !== 'GET' &&
+        req.method !== 'HEAD' &&
+        !requestPath.startsWith('/api/account/delete')
+      ) {
+        try {
+          const lockSnap = await firebaseAdmin.adminDb
+            .collection('accountDeletionLocks')
+            .doc(decoded.uid)
+            .get();
+          if (lockSnap.exists && lockSnap.data()?.locked === true) {
+            return res.status(403).json({
+              error: 'This account is currently scheduled for deletion and cannot perform changes.',
+              code: 'ACCOUNT_DELETION_LOCKED',
+            });
+          }
+        } catch (lockErr) {
+          console.error('[authMiddleware] Deletion lock lookup failed; failing closed for mutation:', {
+            uid: decoded.uid,
+            error: lockErr instanceof Error ? lockErr.message : String(lockErr),
+          });
+          return res.status(503).json({
+            error: 'Account status check is temporarily unavailable. Please try again.',
+            code: 'ACCOUNT_LOCK_CHECK_UNAVAILABLE',
+          });
+        }
+      }
+
       const roleResolution = await resolveAuthoritativeRoleWithStatus(
         decoded.uid,
         email,

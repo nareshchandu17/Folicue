@@ -429,7 +429,6 @@ export async function executeDurableAccountDeletion(params: {
   await jobRef.set(
     {
       uid,
-      email: email || null,
       status: 'in_progress',
       deletionLocked: true,
       lockedAt: existingData?.lockedAt || nowIso,
@@ -440,6 +439,19 @@ export async function executeDurableAccountDeletion(params: {
       anonymizedCounts,
       retainedCollections,
       lastError: null,
+    },
+    { merge: true }
+  );
+
+  // Authoritative lock doc read by Firestore/Storage rules & auth middleware
+  // to block existing sessions from writing new data or uploading media during cleanup.
+  const lockRef = db.collection('accountDeletionLocks').doc(uid);
+  await lockRef.set(
+    {
+      uid,
+      locked: true,
+      lockedAt: existingData?.lockedAt || nowIso,
+      updatedAt: nowIso,
     },
     { merge: true }
   );

@@ -47,6 +47,8 @@ import {
   reserveUserScanQuota,
   AiQuotaExceededError,
   ScanQuotaExceededError,
+  ScanQuotaUnavailableError,
+  ScanReservationConflictError,
 } from './src/server/scanQuotaService';
 import {
   ChatRequestSchema,
@@ -557,6 +559,9 @@ messaging.onBackgroundMessage((payload) => {
       const quota = await checkUserScanQuota(req.user!.uid);
       res.json(quota);
     } catch (err: any) {
+      if (err instanceof ScanQuotaUnavailableError) {
+        return res.status(503).json({ error: err.message, code: err.code });
+      }
       console.error('Failed to read scan quota:', err);
       res.status(500).json({ error: 'Failed to retrieve monthly scan quota.' });
     }
@@ -571,14 +576,37 @@ messaging.onBackgroundMessage((payload) => {
       const idempotencyKey = typeof req.headers['x-idempotency-key'] === 'string'
         ? req.headers['x-idempotency-key'].trim() || undefined
         : undefined;
-      const reservation = await reserveUserScanQuota(req.user!.uid, idempotencyKey);
+      const reservation = await reserveUserScanQuota(req.user!.uid, idempotencyKey, {
+        operation: 'analyze',
+      });
+      if (reservation.isReplay) {
+        if (reservation.cachedResult !== undefined && reservation.cachedResult !== null) {
+          res.setHeader('X-Idempotency-Replay', 'true');
+          return res.status(200).json(reservation.cachedResult);
+        }
+        return res.status(409).json({
+          error: 'This idempotency key has already been used.',
+          code: 'IDEMPOTENCY_KEY_ALREADY_USED',
+        });
+      }
+      if (reservation.inProgress || !reservation.shouldExecute) {
+        return res.status(409).json({
+          error: 'A scan request with this idempotency key is already in progress.',
+          code: 'RESERVATION_IN_PROGRESS',
+        });
+      }
       try {
         const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
         const result = await serverAnalyzePlantImage(sanitizedImage.base64);
-        await commitUserScanQuota(req.user!.uid, reservation.reservationId);
+        await commitUserScanQuota(req.user!.uid, reservation.reservationId, {
+          leaseToken: reservation.leaseToken,
+          result,
+        });
         res.json(result);
       } catch (innerErr) {
-        await releaseUserScanQuota(req.user!.uid, reservation.reservationId).catch((releaseErr) =>
+        await releaseUserScanQuota(req.user!.uid, reservation.reservationId, {
+          leaseToken: reservation.leaseToken,
+        }).catch((releaseErr) =>
           console.error('Failed to release scan quota reservation:', releaseErr)
         );
         throw innerErr;
@@ -586,6 +614,12 @@ messaging.onBackgroundMessage((payload) => {
     } catch (err: any) {
       if (err instanceof MediaValidationError) {
         return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err instanceof ScanQuotaUnavailableError) {
+        return res.status(503).json({ error: err.message, code: err.code });
+      }
+      if (err instanceof ScanReservationConflictError) {
+        return res.status(err.statusCode).json({ error: err.message, code: err.code });
       }
       if (err instanceof ScanQuotaExceededError) {
         return res.status(429).json({
@@ -611,14 +645,37 @@ messaging.onBackgroundMessage((payload) => {
       const idempotencyKey = typeof req.headers['x-idempotency-key'] === 'string'
         ? req.headers['x-idempotency-key'].trim() || undefined
         : undefined;
-      const reservation = await reserveUserScanQuota(req.user!.uid, idempotencyKey);
+      const reservation = await reserveUserScanQuota(req.user!.uid, idempotencyKey, {
+        operation: 'diagnose',
+      });
+      if (reservation.isReplay) {
+        if (reservation.cachedResult !== undefined && reservation.cachedResult !== null) {
+          res.setHeader('X-Idempotency-Replay', 'true');
+          return res.status(200).json(reservation.cachedResult);
+        }
+        return res.status(409).json({
+          error: 'This idempotency key has already been used.',
+          code: 'IDEMPOTENCY_KEY_ALREADY_USED',
+        });
+      }
+      if (reservation.inProgress || !reservation.shouldExecute) {
+        return res.status(409).json({
+          error: 'A diagnosis request with this idempotency key is already in progress.',
+          code: 'RESERVATION_IN_PROGRESS',
+        });
+      }
       try {
         const sanitizedImage = await validateAndSanitizeImage(parsed.data.image);
         const result = await serverDiagnosePlantDisease(sanitizedImage.base64);
-        await commitUserScanQuota(req.user!.uid, reservation.reservationId);
+        await commitUserScanQuota(req.user!.uid, reservation.reservationId, {
+          leaseToken: reservation.leaseToken,
+          result,
+        });
         res.json(result);
       } catch (innerErr) {
-        await releaseUserScanQuota(req.user!.uid, reservation.reservationId).catch((releaseErr) =>
+        await releaseUserScanQuota(req.user!.uid, reservation.reservationId, {
+          leaseToken: reservation.leaseToken,
+        }).catch((releaseErr) =>
           console.error('Failed to release scan quota reservation:', releaseErr)
         );
         throw innerErr;
@@ -626,6 +683,12 @@ messaging.onBackgroundMessage((payload) => {
     } catch (err: any) {
       if (err instanceof MediaValidationError) {
         return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err instanceof ScanQuotaUnavailableError) {
+        return res.status(503).json({ error: err.message, code: err.code });
+      }
+      if (err instanceof ScanReservationConflictError) {
+        return res.status(err.statusCode).json({ error: err.message, code: err.code });
       }
       if (err instanceof ScanQuotaExceededError) {
         return res.status(429).json({

@@ -20,6 +20,11 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/userRoles/$(request.auth.uid)).data.role in ['moderator', 'admin'];
     }
 
+    function isNotDeletionLocked(uid) {
+      return !firestore.exists(/databases/(default)/documents/accountDeletionLocks/$(uid))
+        || firestore.get(/databases/(default)/documents/accountDeletionLocks/$(uid)).data.locked != true;
+    }
+
     function isValidCommunityImage() {
       return request.resource != null
         && request.resource.size > 0
@@ -32,9 +37,11 @@ service firebase.storage {
       allow read: if isSignedIn();
       allow create, update: if isVerifiedMember()
         && request.auth.uid == userId
+        && isNotDeletionLocked(request.auth.uid)
         && scope in ['posts', 'comments', 'tips']
         && isValidCommunityImage();
       allow delete: if isVerifiedMember()
+        && isNotDeletionLocked(request.auth.uid)
         && (request.auth.uid == userId || isModeratorOrAdmin());
     }
   }

@@ -115,6 +115,16 @@ vi.mock('../src/services/firebase-admin', () => {
               }),
             };
           }
+          if (name === 'accountDeletionLocks') {
+            return {
+              doc: (uid: string) => ({
+                __col: 'accountDeletionLocks',
+                __id: uid,
+                get: async () => ({ exists: false, data: () => undefined }),
+                set: async () => undefined,
+              }),
+            };
+          }
           return {
             doc: (id: string) => ({ __col: name, __id: id }),
             where: (field: string, _op: string, value: string) => ({

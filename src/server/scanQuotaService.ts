@@ -6,7 +6,9 @@ export const SERVER_FREE_MONTHLY_SCANS = 5;
 export const SERVER_PRO_MONTHLY_SCANS = 30;
 const SCAN_QUOTAS_COLLECTION = 'scanQuotas';
 const RESERVATIONS_SUBCOLLECTION = 'reservations';
-const RESERVATION_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const RESERVATION_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export type ScanOperation = 'analyze' | 'diagnose';
 
 export class ScanQuotaExceededError extends Error {
   constructor(
@@ -19,6 +21,34 @@ export class ScanQuotaExceededError extends Error {
       `Monthly scan limit reached (${used}/${limit}). Upgrade to Grower for ${SERVER_PRO_MONTHLY_SCANS} scans per month.`
     );
     this.name = 'ScanQuotaExceededError';
+  }
+}
+
+export class ScanQuotaUnavailableError extends Error {
+  statusCode = 503;
+  code = 'QUOTA_SERVICE_UNAVAILABLE';
+
+  constructor(message = 'Quota enforcement service is temporarily unavailable. Please try again shortly.') {
+    super(message);
+    this.name = 'ScanQuotaUnavailableError';
+  }
+}
+
+export class ScanReservationConflictError extends Error {
+  statusCode = 409;
+
+  constructor(
+    message: string,
+    public code:
+      | 'IDEMPOTENCY_OPERATION_MISMATCH'
+      | 'IDEMPOTENCY_KEY_ALREADY_USED'
+      | 'RESERVATION_IN_PROGRESS'
+      | 'RESERVATION_EXPIRED'
+      | 'RESERVATION_LEASE_LOST'
+      | 'RESERVATION_NOT_ACTIVE'
+  ) {
+    super(message);
+    this.name = 'ScanReservationConflictError';
   }
 }
 
@@ -55,17 +85,22 @@ interface QuotaRecord {
 interface MemoryReservation {
   uid: string;
   month: string;
-  status: 'reserved' | 'committed' | 'released';
+  operation: ScanOperation;
+  leaseToken: string;
+  status: 'reserved' | 'committed' | 'released' | 'expired';
   createdAtMs: number;
+  expiresAtMs: number;
+  cachedResult?: unknown;
 }
 
+// Test-only in-memory stores (NEVER used in production or on Firestore errors).
 const memoryScanQuotas = new Map<string, QuotaRecord>();
 const memoryReservations = new Map<string, MemoryReservation>();
 const memoryAiFeatureQuotas = new Map<string, { month: string; count: number }>();
 
 export function getServerMonthKey(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
   return `${year}-${month}`;
 }
 
@@ -75,11 +110,20 @@ export function clearServerScanQuotas(): void {
   memoryAiFeatureQuotas.clear();
 }
 
+function getQuotaDbOrFail() {
+  const db = firebaseAdmin?.adminDb;
+  if (db) return db;
+  if (process.env.NODE_ENV === 'test') {
+    return null;
+  }
+  throw new ScanQuotaUnavailableError();
+}
+
 async function readAuthoritativeUsage(
   uid: string,
   month: string
 ): Promise<{ count: number; reservedCount: number }> {
-  const db = firebaseAdmin?.adminDb;
+  const db = getQuotaDbOrFail();
   if (!db) {
     const mem = memoryScanQuotas.get(uid);
     return mem && mem.month === month
@@ -101,14 +145,13 @@ async function readAuthoritativeUsage(
       data.reservedCount >= 0
         ? data.reservedCount
         : 0;
-    memoryScanQuotas.set(uid, { month, count, reservedCount });
     return { count, reservedCount };
   } catch (err) {
-    console.warn('Could not read server scan quota from Firestore:', err);
-    const mem = memoryScanQuotas.get(uid);
-    return mem && mem.month === month
-      ? { count: mem.count, reservedCount: mem.reservedCount }
-      : { count: 0, reservedCount: 0 };
+    console.error('[scanQuotaService] Failed to read quota from Firestore; failing closed:', {
+      uid,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new ScanQuotaUnavailableError();
   }
 }
 
@@ -143,6 +186,13 @@ export async function checkUserScanQuota(uid: string): Promise<{
 
 export interface ScanReservationResult {
   reservationId: string;
+  leaseToken: string;
+  operation: ScanOperation;
+  status: 'reserved' | 'committed';
+  shouldExecute: boolean;
+  isReplay: boolean;
+  inProgress: boolean;
+  cachedResult?: unknown;
   used: number;
   reserved: number;
   limit: number;
@@ -153,14 +203,19 @@ export interface ScanReservationResult {
 
 /**
  * Atomically reserves 1 scan quota slot BEFORE calling Gemini.
- * Idempotent for a given `reservationId`: repeated calls with the same
- * `reservationId` return the existing reservation without double-counting.
+ * - Binds idempotency keys to `(uid, operation)`.
+ * - Never authorizes a duplicate Gemini call for a `committed` or active `reserved` key.
+ * - Safely recovers expired reservations with a fresh `leaseToken`.
+ * - Fails closed (503) in production or on Firestore errors; never falls back to memory.
  */
 export async function reserveUserScanQuota(
   uid: string,
-  providedReservationId?: string
+  providedReservationId?: string,
+  options?: { operation?: ScanOperation; nowMs?: number }
 ): Promise<ScanReservationResult> {
-  const month = getServerMonthKey();
+  const nowMs = options?.nowMs ?? Date.now();
+  const month = getServerMonthKey(new Date(nowMs));
+  const operation: ScanOperation = options?.operation ?? 'analyze';
   const subscription = await getAuthoritativeSubscription(uid);
   const isPro = Boolean(subscription?.isPro);
   const limit = isPro ? SERVER_PRO_MONTHLY_SCANS : SERVER_FREE_MONTHLY_SCANS;
@@ -168,25 +223,82 @@ export async function reserveUserScanQuota(
     providedReservationId && /^[a-zA-Z0-9_-]{8,128}$/.test(providedReservationId)
       ? providedReservationId
       : crypto.randomUUID();
-  const nowMs = Date.now();
+  const newLeaseToken = crypto.randomUUID();
 
-  const db = firebaseAdmin?.adminDb;
+  const db = getQuotaDbOrFail();
   if (!db) {
-    const existingRes = memoryReservations.get(`${uid}:${reservationId}`);
+    // Test-only in-memory path when firebaseAdmin.adminDb is absent in NODE_ENV=test
+    const resKey = `${uid}:${reservationId}`;
+    const existingRes = memoryReservations.get(resKey);
     const mem = memoryScanQuotas.get(uid);
     const count = mem && mem.month === month ? mem.count : 0;
     const reservedCount = mem && mem.month === month ? mem.reservedCount : 0;
 
-    if (existingRes && existingRes.status !== 'released') {
-      return {
-        reservationId,
-        used: count,
-        reserved: reservedCount,
-        limit,
-        remaining: Math.max(0, limit - (count + reservedCount)),
-        isPro,
-        month,
-      };
+    if (existingRes) {
+      if (existingRes.operation !== operation) {
+        throw new ScanReservationConflictError(
+          'Idempotency key cannot be reused across different scan operations.',
+          'IDEMPOTENCY_OPERATION_MISMATCH'
+        );
+      }
+      if (existingRes.status === 'committed') {
+        return {
+          reservationId,
+          leaseToken: existingRes.leaseToken,
+          operation,
+          status: 'committed',
+          shouldExecute: false,
+          isReplay: true,
+          inProgress: false,
+          cachedResult: existingRes.cachedResult,
+          used: count,
+          reserved: reservedCount,
+          limit,
+          remaining: Math.max(0, limit - (count + reservedCount)),
+          isPro,
+          month,
+        };
+      }
+      if (existingRes.status === 'reserved' && existingRes.expiresAtMs > nowMs) {
+        return {
+          reservationId,
+          leaseToken: existingRes.leaseToken,
+          operation,
+          status: 'reserved',
+          shouldExecute: false,
+          isReplay: false,
+          inProgress: true,
+          used: count,
+          reserved: reservedCount,
+          limit,
+          remaining: Math.max(0, limit - (count + reservedCount)),
+          isPro,
+          month,
+        };
+      }
+      if (existingRes.status === 'reserved' && existingRes.expiresAtMs <= nowMs) {
+        // Reclaim expired reservation atomically without inflating reservedCount
+        existingRes.leaseToken = newLeaseToken;
+        existingRes.expiresAtMs = nowMs + RESERVATION_TTL_MS;
+        existingRes.month = month;
+        const nextReserved = existingRes.month === month ? reservedCount : 1;
+        memoryScanQuotas.set(uid, { month, count, reservedCount: Math.max(1, nextReserved) });
+        return {
+          reservationId,
+          leaseToken: newLeaseToken,
+          operation,
+          status: 'reserved',
+          shouldExecute: true,
+          isReplay: false,
+          inProgress: false,
+          used: count,
+          reserved: Math.max(1, nextReserved),
+          limit,
+          remaining: Math.max(0, limit - (count + Math.max(1, nextReserved))),
+          isPro,
+          month,
+        };
+      }
     }
 
     if (count + reservedCount >= limit) {
@@ -195,15 +307,24 @@ export async function reserveUserScanQuota(
 
     const nextReserved = reservedCount + 1;
     memoryScanQuotas.set(uid, { month, count, reservedCount: nextReserved });
-    memoryReservations.set(`${uid}:${reservationId}`, {
+    memoryReservations.set(resKey, {
       uid,
       month,
+      operation,
+      leaseToken: newLeaseToken,
       status: 'reserved',
       createdAtMs: nowMs,
+      expiresAtMs: nowMs + RESERVATION_TTL_MS,
     });
 
     return {
       reservationId,
+      leaseToken: newLeaseToken,
+      operation,
+      status: 'reserved',
+      shouldExecute: true,
+      isReplay: false,
+      inProgress: false,
       used: count,
       reserved: nextReserved,
       limit,
@@ -216,96 +337,215 @@ export async function reserveUserScanQuota(
   const quotaRef = db.collection(SCAN_QUOTAS_COLLECTION).doc(uid);
   const resRef = quotaRef.collection(RESERVATIONS_SUBCOLLECTION).doc(reservationId);
 
-  const txResult = await db.runTransaction(async (tx) => {
-    const [quotaSnap, resSnap] = await Promise.all([tx.get(quotaRef), tx.get(resRef)]);
-    const data = quotaSnap.exists ? quotaSnap.data() : undefined;
-    const count =
-      data && data.month === month && typeof data.count === 'number' && data.count >= 0
-        ? data.count
-        : 0;
-    const reservedCount =
-      data &&
-      data.month === month &&
-      typeof data.reservedCount === 'number' &&
-      data.reservedCount >= 0
-        ? data.reservedCount
-        : 0;
+  try {
+    const txResult = await db.runTransaction(async (tx) => {
+      const [quotaSnap, resSnap] = await Promise.all([tx.get(quotaRef), tx.get(resRef)]);
+      const data = quotaSnap.exists ? quotaSnap.data() : undefined;
+      const count =
+        data && data.month === month && typeof data.count === 'number' && data.count >= 0
+          ? data.count
+          : 0;
+      const reservedCount =
+        data &&
+        data.month === month &&
+        typeof data.reservedCount === 'number' &&
+        data.reservedCount >= 0
+          ? data.reservedCount
+          : 0;
 
-    if (resSnap.exists) {
-      const existingData = resSnap.data();
-      if (existingData?.status === 'reserved' || existingData?.status === 'committed') {
-        return { count, reservedCount };
+      if (resSnap.exists) {
+        const existingData = resSnap.data() || {};
+        if (existingData.operation && existingData.operation !== operation) {
+          throw new ScanReservationConflictError(
+            'Idempotency key cannot be reused across different scan operations.',
+            'IDEMPOTENCY_OPERATION_MISMATCH'
+          );
+        }
+
+        if (existingData.status === 'committed') {
+          return {
+            count,
+            reservedCount,
+            leaseToken: String(existingData.leaseToken || ''),
+            status: 'committed' as const,
+            shouldExecute: false,
+            isReplay: true,
+            inProgress: false,
+            cachedResult: existingData.cachedResult,
+          };
+        }
+
+        if (existingData.status === 'reserved') {
+          const expiresAtMs = Number(existingData.expiresAtMs || 0);
+          if (expiresAtMs > nowMs) {
+            return {
+              count,
+              reservedCount,
+              leaseToken: String(existingData.leaseToken || ''),
+              status: 'reserved' as const,
+              shouldExecute: false,
+              isReplay: false,
+              inProgress: true,
+            };
+          }
+
+          // Expired reservation recovery: reclaim slot without double-counting reservedCount.
+          const sameMonth = existingData.month === month;
+          const nextReserved = sameMonth ? Math.max(1, reservedCount) : reservedCount + 1;
+          tx.set(
+            quotaRef,
+            {
+              userId: uid,
+              month,
+              count,
+              reservedCount: nextReserved,
+              updatedAt: new Date(nowMs),
+            },
+            { merge: true }
+          );
+          tx.set(resRef, {
+            uid,
+            month,
+            operation,
+            leaseToken: newLeaseToken,
+            status: 'reserved',
+            createdAtMs: existingData.createdAtMs || nowMs,
+            reclaimedAtMs: nowMs,
+            expiresAtMs: nowMs + RESERVATION_TTL_MS,
+          });
+          return {
+            count,
+            reservedCount: nextReserved,
+            leaseToken: newLeaseToken,
+            status: 'reserved' as const,
+            shouldExecute: true,
+            isReplay: false,
+            inProgress: false,
+          };
+        }
       }
-    }
 
-    if (count + reservedCount >= limit) {
-      throw new ScanQuotaExceededError(count + reservedCount, limit, isPro, month);
-    }
+      if (count + reservedCount >= limit) {
+        throw new ScanQuotaExceededError(count + reservedCount, limit, isPro, month);
+      }
 
-    const nextReserved = reservedCount + 1;
-    tx.set(
-      quotaRef,
-      {
-        userId: uid,
+      const nextReserved = reservedCount + 1;
+      tx.set(
+        quotaRef,
+        {
+          userId: uid,
+          month,
+          count,
+          reservedCount: nextReserved,
+          updatedAt: new Date(nowMs),
+        },
+        { merge: true }
+      );
+      tx.set(resRef, {
+        uid,
         month,
+        operation,
+        leaseToken: newLeaseToken,
+        status: 'reserved',
+        createdAtMs: nowMs,
+        expiresAtMs: nowMs + RESERVATION_TTL_MS,
+      });
+
+      return {
         count,
         reservedCount: nextReserved,
-        updatedAt: new Date(nowMs),
-      },
-      { merge: true }
-    );
-    tx.set(resRef, {
-      uid,
-      month,
-      status: 'reserved',
-      createdAtMs: nowMs,
-      expiresAtMs: nowMs + RESERVATION_TTL_MS,
+        leaseToken: newLeaseToken,
+        status: 'reserved' as const,
+        shouldExecute: true,
+        isReplay: false,
+        inProgress: false,
+      };
     });
 
-    return { count, reservedCount: nextReserved };
-  });
-
-  memoryScanQuotas.set(uid, {
-    month,
-    count: txResult.count,
-    reservedCount: txResult.reservedCount,
-  });
-
-  return {
-    reservationId,
-    used: txResult.count,
-    reserved: txResult.reservedCount,
-    limit,
-    remaining: Math.max(0, limit - (txResult.count + txResult.reservedCount)),
-    isPro,
-    month,
-  };
+    return {
+      reservationId,
+      leaseToken: txResult.leaseToken,
+      operation,
+      status: txResult.status,
+      shouldExecute: txResult.shouldExecute,
+      isReplay: txResult.isReplay,
+      inProgress: txResult.inProgress,
+      cachedResult: txResult.cachedResult,
+      used: txResult.count,
+      reserved: txResult.reservedCount,
+      limit,
+      remaining: Math.max(0, limit - (txResult.count + txResult.reservedCount)),
+      isPro,
+      month,
+    };
+  } catch (err) {
+    if (err instanceof ScanQuotaExceededError || err instanceof ScanReservationConflictError) {
+      throw err;
+    }
+    console.error('[scanQuotaService] Reservation transaction failed; failing closed:', {
+      uid,
+      operation,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new ScanQuotaUnavailableError();
+  }
 }
 
 /**
  * Idempotently commits a reserved scan quota slot after Gemini succeeds.
+ * Prevents late commits if the reservation expired or its lease was reclaimed.
  */
 export async function commitUserScanQuota(
   uid: string,
-  reservationId: string
+  reservationId: string,
+  options?: { leaseToken?: string; result?: unknown; nowMs?: number }
 ): Promise<{ used: number; reserved: number; month: string }> {
-  const month = getServerMonthKey();
-  const db = firebaseAdmin?.adminDb;
+  const nowMs = options?.nowMs ?? Date.now();
+  const fallbackMonth = getServerMonthKey(new Date(nowMs));
+  const db = getQuotaDbOrFail();
 
   if (!db) {
     const resKey = `${uid}:${reservationId}`;
     const existingRes = memoryReservations.get(resKey);
+    const month = existingRes?.month || fallbackMonth;
     const mem = memoryScanQuotas.get(uid);
     const count = mem && mem.month === month ? mem.count : 0;
     const reservedCount = mem && mem.month === month ? mem.reservedCount : 0;
 
-    if (!existingRes || existingRes.status !== 'reserved') {
+    if (!existingRes) {
       return { used: count, reserved: reservedCount, month };
+    }
+    if (existingRes.status === 'committed') {
+      return { used: count, reserved: reservedCount, month };
+    }
+    if (existingRes.status !== 'reserved') {
+      throw new ScanReservationConflictError(
+        'Reservation is no longer active and cannot be committed.',
+        'RESERVATION_NOT_ACTIVE'
+      );
+    }
+    if (options?.leaseToken && existingRes.leaseToken !== options.leaseToken) {
+      throw new ScanReservationConflictError(
+        'Reservation lease has been reclaimed by a newer request.',
+        'RESERVATION_LEASE_LOST'
+      );
+    }
+    if (nowMs > existingRes.expiresAtMs) {
+      existingRes.status = 'expired';
+      const nextReserved = Math.max(0, reservedCount - 1);
+      memoryScanQuotas.set(uid, { month, count, reservedCount: nextReserved });
+      throw new ScanReservationConflictError(
+        'Reservation expired before completion.',
+        'RESERVATION_EXPIRED'
+      );
     }
 
     const nextCount = count + 1;
     const nextReserved = Math.max(0, reservedCount - 1);
     existingRes.status = 'committed';
+    if (options?.result !== undefined) {
+      existingRes.cachedResult = options.result;
+    }
     memoryScanQuotas.set(uid, { month, count: nextCount, reservedCount: nextReserved });
     return { used: nextCount, reserved: nextReserved, month };
   }
@@ -313,78 +553,123 @@ export async function commitUserScanQuota(
   const quotaRef = db.collection(SCAN_QUOTAS_COLLECTION).doc(uid);
   const resRef = quotaRef.collection(RESERVATIONS_SUBCOLLECTION).doc(reservationId);
 
-  const txResult = await db.runTransaction(async (tx) => {
-    const [quotaSnap, resSnap] = await Promise.all([tx.get(quotaRef), tx.get(resRef)]);
-    const data = quotaSnap.exists ? quotaSnap.data() : undefined;
-    const count =
-      data && data.month === month && typeof data.count === 'number' && data.count >= 0
-        ? data.count
-        : 0;
-    const reservedCount =
-      data &&
-      data.month === month &&
-      typeof data.reservedCount === 'number' &&
-      data.reservedCount >= 0
-        ? data.reservedCount
-        : 0;
+  try {
+    return await db.runTransaction(async (tx) => {
+      const [quotaSnap, resSnap] = await Promise.all([tx.get(quotaRef), tx.get(resRef)]);
+      const data = quotaSnap.exists ? quotaSnap.data() : undefined;
+      const resData = resSnap.exists ? resSnap.data() : undefined;
+      const month = typeof resData?.month === 'string' ? resData.month : fallbackMonth;
+      const count =
+        data && data.month === month && typeof data.count === 'number' && data.count >= 0
+          ? data.count
+          : 0;
+      const reservedCount =
+        data &&
+        data.month === month &&
+        typeof data.reservedCount === 'number' &&
+        data.reservedCount >= 0
+          ? data.reservedCount
+          : 0;
 
-    if (!resSnap.exists || resSnap.data()?.status !== 'reserved') {
-      return { count, reservedCount };
+      if (!resData) {
+        return { used: count, reserved: reservedCount, month };
+      }
+      if (resData.status === 'committed') {
+        return { used: count, reserved: reservedCount, month };
+      }
+      if (resData.status !== 'reserved') {
+        throw new ScanReservationConflictError(
+          'Reservation is no longer active and cannot be committed.',
+          'RESERVATION_NOT_ACTIVE'
+        );
+      }
+      if (options?.leaseToken && resData.leaseToken && resData.leaseToken !== options.leaseToken) {
+        throw new ScanReservationConflictError(
+          'Reservation lease has been reclaimed by a newer request.',
+          'RESERVATION_LEASE_LOST'
+        );
+      }
+      if (typeof resData.expiresAtMs === 'number' && nowMs > resData.expiresAtMs) {
+        const nextReserved = Math.max(0, reservedCount - 1);
+        tx.set(
+          quotaRef,
+          { userId: uid, month, count, reservedCount: nextReserved, updatedAt: new Date(nowMs) },
+          { merge: true }
+        );
+        tx.set(
+          resRef,
+          { status: 'expired', expiredAtMs: nowMs },
+          { merge: true }
+        );
+        throw new ScanReservationConflictError(
+          'Reservation expired before completion.',
+          'RESERVATION_EXPIRED'
+        );
+      }
+
+      const nextCount = count + 1;
+      const nextReserved = Math.max(0, reservedCount - 1);
+
+      tx.set(
+        quotaRef,
+        {
+          userId: uid,
+          month,
+          count: nextCount,
+          reservedCount: nextReserved,
+          updatedAt: new Date(nowMs),
+        },
+        { merge: true }
+      );
+      tx.set(
+        resRef,
+        {
+          status: 'committed',
+          committedAtMs: nowMs,
+          ...(options?.result !== undefined ? { cachedResult: options.result } : {}),
+        },
+        { merge: true }
+      );
+
+      return { used: nextCount, reserved: nextReserved, month };
+    });
+  } catch (err) {
+    if (err instanceof ScanReservationConflictError) {
+      throw err;
     }
-
-    const nextCount = count + 1;
-    const nextReserved = Math.max(0, reservedCount - 1);
-
-    tx.set(
-      quotaRef,
-      {
-        userId: uid,
-        month,
-        count: nextCount,
-        reservedCount: nextReserved,
-        updatedAt: new Date(),
-      },
-      { merge: true }
-    );
-    tx.set(
-      resRef,
-      {
-        status: 'committed',
-        committedAtMs: Date.now(),
-      },
-      { merge: true }
-    );
-
-    return { count: nextCount, reservedCount: nextReserved };
-  });
-
-  memoryScanQuotas.set(uid, {
-    month,
-    count: txResult.count,
-    reservedCount: txResult.reservedCount,
-  });
-
-  return { used: txResult.count, reserved: txResult.reservedCount, month };
+    console.error('[scanQuotaService] Commit transaction failed; failing closed:', {
+      uid,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new ScanQuotaUnavailableError();
+  }
 }
 
 /**
  * Idempotently releases a reserved scan quota slot after a Gemini error, timeout, or validation failure.
+ * Never releases a committed reservation or another request's reclaimed lease.
  */
 export async function releaseUserScanQuota(
   uid: string,
-  reservationId: string
+  reservationId: string,
+  options?: { leaseToken?: string; nowMs?: number }
 ): Promise<{ used: number; reserved: number; month: string }> {
-  const month = getServerMonthKey();
-  const db = firebaseAdmin?.adminDb;
+  const nowMs = options?.nowMs ?? Date.now();
+  const fallbackMonth = getServerMonthKey(new Date(nowMs));
+  const db = getQuotaDbOrFail();
 
   if (!db) {
     const resKey = `${uid}:${reservationId}`;
     const existingRes = memoryReservations.get(resKey);
+    const month = existingRes?.month || fallbackMonth;
     const mem = memoryScanQuotas.get(uid);
     const count = mem && mem.month === month ? mem.count : 0;
     const reservedCount = mem && mem.month === month ? mem.reservedCount : 0;
 
     if (!existingRes || existingRes.status !== 'reserved') {
+      return { used: count, reserved: reservedCount, month };
+    }
+    if (options?.leaseToken && existingRes.leaseToken !== options.leaseToken) {
       return { used: count, reserved: reservedCount, month };
     }
 
@@ -397,56 +682,61 @@ export async function releaseUserScanQuota(
   const quotaRef = db.collection(SCAN_QUOTAS_COLLECTION).doc(uid);
   const resRef = quotaRef.collection(RESERVATIONS_SUBCOLLECTION).doc(reservationId);
 
-  const txResult = await db.runTransaction(async (tx) => {
-    const [quotaSnap, resSnap] = await Promise.all([tx.get(quotaRef), tx.get(resRef)]);
-    const data = quotaSnap.exists ? quotaSnap.data() : undefined;
-    const count =
-      data && data.month === month && typeof data.count === 'number' && data.count >= 0
-        ? data.count
-        : 0;
-    const reservedCount =
-      data &&
-      data.month === month &&
-      typeof data.reservedCount === 'number' &&
-      data.reservedCount >= 0
-        ? data.reservedCount
-        : 0;
+  try {
+    return await db.runTransaction(async (tx) => {
+      const [quotaSnap, resSnap] = await Promise.all([tx.get(quotaRef), tx.get(resRef)]);
+      const data = quotaSnap.exists ? quotaSnap.data() : undefined;
+      const resData = resSnap.exists ? resSnap.data() : undefined;
+      const month = typeof resData?.month === 'string' ? resData.month : fallbackMonth;
+      const count =
+        data && data.month === month && typeof data.count === 'number' && data.count >= 0
+          ? data.count
+          : 0;
+      const reservedCount =
+        data &&
+        data.month === month &&
+        typeof data.reservedCount === 'number' &&
+        data.reservedCount >= 0
+          ? data.reservedCount
+          : 0;
 
-    if (!resSnap.exists || resSnap.data()?.status !== 'reserved') {
-      return { count, reservedCount };
-    }
+      if (!resData || resData.status !== 'reserved') {
+        return { used: count, reserved: reservedCount, month };
+      }
+      if (options?.leaseToken && resData.leaseToken && resData.leaseToken !== options.leaseToken) {
+        return { used: count, reserved: reservedCount, month };
+      }
 
-    const nextReserved = Math.max(0, reservedCount - 1);
-    tx.set(
-      quotaRef,
-      {
-        userId: uid,
-        month,
-        count,
-        reservedCount: nextReserved,
-        updatedAt: new Date(),
-      },
-      { merge: true }
-    );
-    tx.set(
-      resRef,
-      {
-        status: 'released',
-        releasedAtMs: Date.now(),
-      },
-      { merge: true }
-    );
+      const nextReserved = Math.max(0, reservedCount - 1);
+      tx.set(
+        quotaRef,
+        {
+          userId: uid,
+          month,
+          count,
+          reservedCount: nextReserved,
+          updatedAt: new Date(nowMs),
+        },
+        { merge: true }
+      );
+      tx.set(
+        resRef,
+        {
+          status: 'released',
+          releasedAtMs: nowMs,
+        },
+        { merge: true }
+      );
 
-    return { count, reservedCount: nextReserved };
-  });
-
-  memoryScanQuotas.set(uid, {
-    month,
-    count: txResult.count,
-    reservedCount: txResult.reservedCount,
-  });
-
-  return { used: txResult.count, reserved: txResult.reservedCount, month };
+      return { used: count, reserved: nextReserved, month };
+    });
+  } catch (err) {
+    console.error('[scanQuotaService] Release transaction failed:', {
+      uid,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new ScanQuotaUnavailableError();
+  }
 }
 
 /**
@@ -460,7 +750,9 @@ export async function consumeUserScanQuota(uid: string): Promise<{
   month: string;
 }> {
   const reservation = await reserveUserScanQuota(uid);
-  const committed = await commitUserScanQuota(uid, reservation.reservationId);
+  const committed = await commitUserScanQuota(uid, reservation.reservationId, {
+    leaseToken: reservation.leaseToken,
+  });
   return {
     used: committed.used,
     limit: reservation.limit,
@@ -493,7 +785,7 @@ export async function consumeAiFeatureQuota(
   const fieldName = `${feature}Count`;
   const memKey = `${uid}:${feature}`;
 
-  const db = firebaseAdmin?.adminDb;
+  const db = getQuotaDbOrFail();
   if (!db) {
     const mem = memoryAiFeatureQuotas.get(memKey);
     const currentCount = mem && mem.month === month ? mem.count : 0;
@@ -513,38 +805,48 @@ export async function consumeAiFeatureQuota(
   }
 
   const quotaRef = db.collection(SCAN_QUOTAS_COLLECTION).doc(uid);
-  const nextCount = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(quotaRef);
-    const data = snap.exists ? snap.data() : undefined;
-    const rawCount = data && data.month === month ? data[fieldName] : 0;
-    const currentCount = typeof rawCount === 'number' && rawCount >= 0 ? rawCount : 0;
+  try {
+    const nextCount = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(quotaRef);
+      const data = snap.exists ? snap.data() : undefined;
+      const rawCount = data && data.month === month ? data[fieldName] : 0;
+      const currentCount = typeof rawCount === 'number' && rawCount >= 0 ? rawCount : 0;
 
-    if (currentCount >= limit) {
-      throw new AiQuotaExceededError(feature, currentCount, limit, isPro, month);
+      if (currentCount >= limit) {
+        throw new AiQuotaExceededError(feature, currentCount, limit, isPro, month);
+      }
+
+      const updatedCount = currentCount + 1;
+      tx.set(
+        quotaRef,
+        {
+          userId: uid,
+          month,
+          [fieldName]: updatedCount,
+          updatedAt: new Date(),
+        },
+        { merge: true }
+      );
+      return updatedCount;
+    });
+
+    return {
+      feature,
+      used: nextCount,
+      limit,
+      remaining: Math.max(0, limit - nextCount),
+      isPro,
+      month,
+    };
+  } catch (err) {
+    if (err instanceof AiQuotaExceededError) {
+      throw err;
     }
-
-    const updatedCount = currentCount + 1;
-    tx.set(
-      quotaRef,
-      {
-        userId: uid,
-        month,
-        [fieldName]: updatedCount,
-        updatedAt: new Date(),
-      },
-      { merge: true }
-    );
-    return updatedCount;
-  });
-
-  memoryAiFeatureQuotas.set(memKey, { month, count: nextCount });
-
-  return {
-    feature,
-    used: nextCount,
-    limit,
-    remaining: Math.max(0, limit - nextCount),
-    isPro,
-    month,
-  };
+    console.error('[scanQuotaService] AI feature quota transaction failed; failing closed:', {
+      uid,
+      feature,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new ScanQuotaUnavailableError();
+  }
 }

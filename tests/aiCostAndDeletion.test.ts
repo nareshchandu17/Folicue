@@ -487,6 +487,99 @@ describe('AI Cost Control (Atomic Quota Reservation) & Account Deletion Hardenin
       expect(rel2.used).toBe(1);
       expect(rel2.reserved).toBe(0);
     });
+
+    it('replays committed idempotency key without re-calling Gemini and rejects operation mismatch or active concurrent key', async () => {
+      mockAnalyzePlantImage.mockResolvedValueOnce({ commonName: 'Aloe Vera' });
+
+      const first = await fetch(`${baseUrl}/api/gemini/analyze`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token-user-1',
+          'x-idempotency-key': 'scan-key-abc123',
+        },
+        body: JSON.stringify({ image: 'data:image/png;base64,iVBORw0KGgo=' }),
+      });
+      expect(first.status).toBe(200);
+      expect((await first.json()).commonName).toBe('Aloe Vera');
+      expect(mockAnalyzePlantImage).toHaveBeenCalledTimes(1);
+
+      // Replay with same key & operation returns cached result without calling Gemini again
+      const replay = await fetch(`${baseUrl}/api/gemini/analyze`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token-user-1',
+          'x-idempotency-key': 'scan-key-abc123',
+        },
+        body: JSON.stringify({ image: 'data:image/png;base64,iVBORw0KGgo=' }),
+      });
+      expect(replay.status).toBe(200);
+      expect(replay.headers.get('x-idempotency-replay')).toBe('true');
+      expect((await replay.json()).commonName).toBe('Aloe Vera');
+      expect(mockAnalyzePlantImage).toHaveBeenCalledTimes(1);
+
+      // Reusing same key for a different operation (/diagnose) is rejected with 409
+      const mismatch = await fetch(`${baseUrl}/api/gemini/diagnose`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token-user-1',
+          'x-idempotency-key': 'scan-key-abc123',
+        },
+        body: JSON.stringify({ image: 'data:image/png;base64,iVBORw0KGgo=' }),
+      });
+      expect(mismatch.status).toBe(409);
+      expect((await mismatch.json()).code).toBe('IDEMPOTENCY_OPERATION_MISMATCH');
+
+      // Active unexpired reservation blocks concurrent duplicate execution
+      const activeRes = await reserveUserScanQuota('user-1', 'inflight-key-999', {
+        operation: 'analyze',
+        nowMs: 1_000_000,
+      });
+      expect(activeRes.shouldExecute).toBe(true);
+      const dupInflight = await reserveUserScanQuota('user-1', 'inflight-key-999', {
+        operation: 'analyze',
+        nowMs: 1_000_000 + 10_000,
+      });
+      expect(dupInflight.shouldExecute).toBe(false);
+      expect(dupInflight.inProgress).toBe(true);
+    });
+
+    it('reclaims expired reservations with a new leaseToken and blocks late commits with old lease', async () => {
+      const t0 = 1_700_000_000_000;
+      const r1 = await reserveUserScanQuota('user-1', 'expiring-key-001', {
+        operation: 'analyze',
+        nowMs: t0,
+      });
+      expect(r1.shouldExecute).toBe(true);
+      expect(r1.reserved).toBe(1);
+
+      // After TTL (6 minutes later), another request reclaims the expired reservation
+      const reclaimed = await reserveUserScanQuota('user-1', 'expiring-key-001', {
+        operation: 'analyze',
+        nowMs: t0 + 6 * 60 * 1000,
+      });
+      expect(reclaimed.shouldExecute).toBe(true);
+      expect(reclaimed.leaseToken).not.toBe(r1.leaseToken);
+      expect(reclaimed.reserved).toBe(1); // Did NOT inflate reservedCount!
+
+      // Late request with old leaseToken cannot commit
+      await expect(
+        commitUserScanQuota('user-1', r1.reservationId, {
+          leaseToken: r1.leaseToken,
+          nowMs: t0 + 6 * 60 * 1000 + 1000,
+        })
+      ).rejects.toMatchObject({ code: 'RESERVATION_LEASE_LOST' });
+
+      // Current holder commits cleanly
+      const committed = await commitUserScanQuota('user-1', reclaimed.reservationId, {
+        leaseToken: reclaimed.leaseToken,
+        nowMs: t0 + 6 * 60 * 1000 + 2000,
+      });
+      expect(committed.used).toBe(1);
+      expect(committed.reserved).toBe(0);
+    });
   });
 
   describe('2. Durable Account Deletion & Nested Cleanup', () => {

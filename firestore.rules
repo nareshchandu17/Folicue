@@ -23,6 +23,10 @@ service cloud.firestore {
     function incoming() { return request.resource.data; }
     function existing() { return resource == null ? null : resource.data; }
     function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isNotDeletionLocked(uid) {
+      return !exists(/databases/$(database)/documents/accountDeletionLocks/$(uid))
+        || get(/databases/$(database)/documents/accountDeletionLocks/$(uid)).data.locked != true;
+    }
 
     // Server-administered role documents (read-only for own UID)
     match /userRoles/{userId} {
@@ -82,8 +86,8 @@ service cloud.firestore {
     }
 
     match /plants/{plantId} {
-      allow create: if isSignedIn() && isValidId(plantId) && isValidPlantCreate(incoming());
-      allow update: if isSignedIn() && existing().userId == request.auth.uid
+      allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidId(plantId) && isValidPlantCreate(incoming());
+      allow update: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && existing().userId == request.auth.uid
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasAny([
@@ -100,7 +104,7 @@ service cloud.firestore {
         && (!('growthHistory' in incoming()) || (incoming().growthHistory is list && incoming().growthHistory.size() <= 100))
         && (!('fertilizerLogs' in incoming()) || (incoming().fertilizerLogs is list && incoming().fertilizerLogs.size() <= 100))
         && (!('fertilizerIntervalDays' in incoming()) || (incoming().fertilizerIntervalDays == null || (incoming().fertilizerIntervalDays is number && incoming().fertilizerIntervalDays > 0 && incoming().fertilizerIntervalDays <= 365)));
-      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow delete: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && existing().userId == request.auth.uid;
       allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
 
@@ -130,12 +134,12 @@ service cloud.firestore {
     }
 
     match /reminders/{reminderId} {
-      allow create: if isSignedIn() && isValidId(reminderId) && isValidReminderCreate(incoming());
-      allow update: if isSignedIn() 
+      allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidId(reminderId) && isValidReminderCreate(incoming());
+      allow update: if isSignedIn() && isNotDeletionLocked(request.auth.uid)
         && existing().userId == request.auth.uid 
         && incoming().diff(existing()).affectedKeys().hasOnly(['notified'])
         && incoming().notified is bool;
-      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow delete: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && existing().userId == request.auth.uid;
       allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
@@ -160,11 +164,11 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isSignedIn() && userId == request.auth.uid;
-      allow create: if isSignedIn() && userId == request.auth.uid && (
+      allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && userId == request.auth.uid && (
         (incoming().keys().hasOnly(['fcmToken']) && (incoming().fcmToken == null || (incoming().fcmToken is string && incoming().fcmToken.size() <= 500))) ||
         isValidUserDoc(incoming())
       );
-      allow update: if isSignedIn() && userId == request.auth.uid && (
+      allow update: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && userId == request.auth.uid && (
         (resource != null && incoming().diff(existing()).affectedKeys().hasOnly(['fcmToken']) && (incoming().fcmToken == null || (incoming().fcmToken is string && incoming().fcmToken.size() <= 500))) ||
         isValidUserDoc(incoming())
       );
@@ -193,8 +197,8 @@ service cloud.firestore {
     }
 
     match /careLogs/{logId} {
-      allow create: if isSignedIn() && isValidId(logId) && isValidCareLogCreate(incoming());
-      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidId(logId) && isValidCareLogCreate(incoming());
+      allow delete: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && existing().userId == request.auth.uid;
       allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
@@ -245,9 +249,9 @@ service cloud.firestore {
 
     match /communityTips/{tipId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(tipId) && isValidCommunityTipCreate(incoming());
-      allow update: if isSignedIn() && isModerator() && isValidCommunityTipCurationUpdate(incoming());
-      allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
+      allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidId(tipId) && isValidCommunityTipCreate(incoming());
+      allow update: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isModerator() && isValidCommunityTipCurationUpdate(incoming());
+      allow delete: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && (isModerator() || existing().userId == request.auth.uid);
     }
 
     match /tipVotes/{voteId} {
@@ -427,27 +431,27 @@ service cloud.firestore {
 
     match /forumPosts/{postId} {
       allow get, list: if isSignedIn() && resource.data.status != 'deleted' && (resource.data.status != 'hidden' || isModerator() || resource.data.userId == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(postId) && isValidForumPostCreate(incoming());
-      allow update: if isSignedIn() && isValidForumPostUpdate(incoming()) && (
+      allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidId(postId) && isValidForumPostCreate(incoming());
+      allow update: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidForumPostUpdate(incoming()) && (
         (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'status', 'isSolved', 'updatedAt', 'title', 'content', 'category', 'photoUrl', 'plantTag'])) ||
         (existing().userId == request.auth.uid && (
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'photoUrl', 'plantTag', 'updatedAt']) ||
           (existing().category == 'question' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'photoUrl', 'plantTag', 'isSolved', 'updatedAt']))
         ))
       );
-      allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
+      allow delete: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && (isModerator() || existing().userId == request.auth.uid);
 
       match /comments/{commentId} {
         allow read: if isSignedIn() && canReadForumPostComments(postId);
-        allow create: if isSignedIn() && isValidId(commentId) && exists(/databases/$(database)/documents/forumPosts/$(postId)) && isValidForumCommentCreate(incoming(), postId);
-        allow update: if isSignedIn() && isValidForumCommentUpdate(incoming()) && (
+        allow create: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidId(commentId) && exists(/databases/$(database)/documents/forumPosts/$(postId)) && isValidForumCommentCreate(incoming(), postId);
+        allow update: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && isValidForumCommentUpdate(incoming()) && (
           (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'photoUrl', 'isSolution', 'updatedAt'])) ||
           (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'photoUrl', 'updatedAt'])) ||
           (get(/databases/$(database)/documents/forumPosts/$(postId)).data.userId == request.auth.uid &&
            get(/databases/$(database)/documents/forumPosts/$(postId)).data.category == 'question' &&
            incoming().diff(existing()).affectedKeys().hasOnly(['isSolution']))
         );
-        allow delete: if isSignedIn() && (isModerator() || existing().userId == request.auth.uid);
+        allow delete: if isSignedIn() && isNotDeletionLocked(request.auth.uid) && (isModerator() || existing().userId == request.auth.uid);
       }
     }
 
@@ -512,6 +516,16 @@ service cloud.firestore {
 
     // Account Deletion Jobs (Strictly server-only)
     match /accountDeletionJobs/{uid} {
+      allow read, write: if false;
+    }
+
+    // Account Deletion Locks (Strictly server-only)
+    match /accountDeletionLocks/{uid} {
+      allow read, write: if false;
+    }
+
+    // Reminder Deliveries (Strictly server-only)
+    match /reminderDeliveries/{reminderId} {
       allow read, write: if false;
     }
 

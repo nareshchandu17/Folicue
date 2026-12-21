@@ -372,7 +372,19 @@ export async function processDueReminders(options?: {
           title: 'Plant Care Reminder 🌿',
           body: `It's time to ${type} ${plantName}! 🌱`,
         },
+        data: {
+          reminderId,
+          plantId,
+          type,
+        },
         webpush: {
+          headers: {
+            Urgency: 'normal',
+          },
+          notification: {
+            tag: `folicue-reminder-${reminderId}`,
+            renotify: false,
+          },
           fcmOptions: {
             link: process.env.APP_URL || 'http://localhost:3000',
           },
