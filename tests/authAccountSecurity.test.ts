@@ -44,6 +44,17 @@ vi.mock('../src/services/firebase-admin', () => {
           );
         });
       },
+      update: (ref: { __col: string; __id: string }, patch: Record<string, unknown>) => {
+        ops.push(() => {
+          const arr = mockCollections.get(ref.__col) || [];
+          mockCollections.set(
+            ref.__col,
+            arr.map((item) =>
+              item.id === ref.__id ? { ...item, data: { ...item.data, ...patch } } : item
+            )
+          );
+        });
+      },
       commit: async () => {
         if (ops.length > 500) {
           throw new Error(`Firestore batch limit exceeded: ${ops.length}`);
@@ -59,7 +70,13 @@ vi.mock('../src/services/firebase-admin', () => {
         verifyIdToken: mockVerifyIdToken,
         setCustomUserClaims: mockSetCustomUserClaims,
         revokeRefreshTokens: mockRevokeRefreshTokens,
+        updateUser: vi.fn().mockResolvedValue(undefined),
         deleteUser: mockDeleteUser,
+      },
+      adminStorage: {
+        bucket: () => ({
+          getFiles: async () => [[], undefined],
+        }),
       },
       adminDb: {
         batch: makeBatch,

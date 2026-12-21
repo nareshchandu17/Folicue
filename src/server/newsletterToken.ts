@@ -3,22 +3,45 @@ import crypto from 'node:crypto';
 export const NEWSLETTER_UNSUBSCRIBE_PURPOSE = 'newsletter_unsubscribe' as const;
 const DEFAULT_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
-// Runtime-generated fallback secret when no env secret is configured.
-// Never uses a hardcoded static secret.
-let ephemeralSecret: string | null = null;
+// Runtime-generated fallback secret ONLY for non-production (dev/test) when no env secret is set.
+// Production strictly requires NEWSLETTER_TOKEN_SECRET.
+let ephemeralDevSecret: string | null = null;
+
+export class NewsletterTokenConfigError extends Error {
+  statusCode: number;
+  code: string;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'NewsletterTokenConfigError';
+    this.statusCode = 503;
+    this.code = 'NEWSLETTER_TOKEN_SECRET_MISSING';
+  }
+}
 
 function getSigningSecret(): string {
-  const configured =
-    process.env.NEWSLETTER_TOKEN_SECRET?.trim() ||
-    process.env.RAZORPAY_WEBHOOK_SECRET?.trim() ||
-    process.env.RAZORPAY_KEY_SECRET?.trim();
+  const configured = process.env.NEWSLETTER_TOKEN_SECRET?.trim();
   if (configured) {
     return configured;
   }
-  if (!ephemeralSecret) {
-    ephemeralSecret = crypto.randomBytes(32).toString('hex');
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new NewsletterTokenConfigError(
+      'NEWSLETTER_TOKEN_SECRET is required in production and cannot use a fallback secret.'
+    );
   }
-  return ephemeralSecret;
+
+  if (!ephemeralDevSecret) {
+    ephemeralDevSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralDevSecret;
+}
+
+/**
+ * Throws in production if NEWSLETTER_TOKEN_SECRET is missing.
+ */
+export function assertNewsletterTokenSecretConfigured(): void {
+  getSigningSecret();
 }
 
 export interface NewsletterUnsubscribePayload {
@@ -70,6 +93,7 @@ export function createNewsletterUnsubscribeToken(
  * Verifies a signed newsletter unsubscribe token using timing-safe HMAC
  * comparison, purpose validation, and expiration checks.
  * Returns null if missing, malformed, tampered, wrong-purpose, or expired.
+ * Throws NewsletterTokenConfigError if NEWSLETTER_TOKEN_SECRET is missing in production.
  */
 export function verifyNewsletterUnsubscribeToken(
   token: string,

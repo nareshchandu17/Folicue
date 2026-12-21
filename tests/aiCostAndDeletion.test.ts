@@ -186,6 +186,12 @@ const {
         delete(ref: any) {
           ops.push(() => ref.delete());
         },
+        update(ref: any, data: Record<string, any>) {
+          ops.push(() => ref.update(data));
+        },
+        set(ref: any, data: Record<string, any>, opts?: { merge?: boolean }) {
+          ops.push(() => ref.set(data, opts));
+        },
         async commit() {
           if (ops.length > 500) {
             throw new Error(`Batch exceeded 500 operations: ${ops.length}`);
@@ -232,7 +238,17 @@ const {
       }
       throw new Error('Invalid token');
     },
+    async updateUser(uid: string, props: Record<string, any>) {
+      (store as any).authEvents = (store as any).authEvents || [];
+      (store as any).authEvents.push({ type: 'updateUser', uid, props });
+    },
+    async revokeRefreshTokens(uid: string) {
+      (store as any).authEvents = (store as any).authEvents || [];
+      (store as any).authEvents.push({ type: 'revokeRefreshTokens', uid });
+    },
     async deleteUser(uid: string) {
+      (store as any).authEvents = (store as any).authEvents || [];
+      (store as any).authEvents.push({ type: 'deleteUser', uid });
       store.deletedAuthUsers.push(uid);
     },
   };
@@ -604,6 +620,97 @@ describe('AI Cost Control (Atomic Quota Reservation) & Account Deletion Hardenin
       await expect(executeDurableAccountDeletion({ uid: '../other-user' })).rejects.toThrow(
         'Invalid user identifier'
       );
+    });
+
+    it('fails closed with 503 when Firestore (adminDb) is unavailable', async () => {
+      const { firebaseAdmin } = await import('../src/services/firebase-admin');
+      const originalDb = firebaseAdmin!.adminDb;
+      (firebaseAdmin as any).adminDb = null;
+      try {
+        await expect(executeDurableAccountDeletion({ uid: 'user-1' })).rejects.toMatchObject({
+          statusCode: 503,
+          code: 'FIRESTORE_UNAVAILABLE',
+        });
+      } finally {
+        (firebaseAdmin as any).adminDb = originalDb;
+      }
+    });
+
+    it('fails closed with 503 when Storage (adminStorage) is unavailable and does not mark storage_media complete', async () => {
+      const { firebaseAdmin } = await import('../src/services/firebase-admin');
+      const originalStorage = firebaseAdmin!.adminStorage;
+      (firebaseAdmin as any).adminStorage = null;
+      try {
+        await expect(executeDurableAccountDeletion({ uid: 'user-1' })).rejects.toMatchObject({
+          statusCode: 503,
+          code: 'STORAGE_UNAVAILABLE',
+        });
+        const job = getColMap('accountDeletionJobs').get('user-1');
+        expect(job?.status).toBe('failed');
+        expect(job?.deletionLocked).toBe(true);
+        expect(job?.completedCollections).not.toContain('storage_media');
+      } finally {
+        (firebaseAdmin as any).adminStorage = originalStorage;
+      }
+    });
+
+    it('locks/disables Auth account and revokes tokens before cleanup, and anonymizes retained financial records', async () => {
+      const uid = 'user-1';
+      const otherUid = 'user-2';
+      (store as any).authEvents = [];
+
+      getColMap('transactions').set('txn-1', {
+        userId: uid,
+        userEmail: 'user1@example.com',
+        amountPaise: 19900,
+        currency: 'INR',
+        status: 'captured',
+      });
+      getColMap('transactions').set('txn-2', {
+        userId: otherUid,
+        userEmail: 'user2@example.com',
+        amountPaise: 19900,
+        currency: 'INR',
+        status: 'captured',
+      });
+      getColMap('payments').set('pay-1', { userId: uid, amountPaise: 19900, status: 'captured' });
+      getColMap('refunds').set('ref-1', { userId: uid, amountPaise: 19900, status: 'processed' });
+      getColMap('order_attempts').set('att-1', { userId: uid, status: 'created' });
+
+      const result = await executeDurableAccountDeletion({ uid, email: 'user1@example.com' });
+
+      expect(result.status).toBe('completed');
+      expect(result.retainedCollections).toEqual([
+        'transactions',
+        'payments',
+        'refunds',
+        'order_attempts',
+      ]);
+      expect(result.anonymizedCounts).toEqual({
+        transactions: 1,
+        payments: 1,
+        refunds: 1,
+        order_attempts: 1,
+      });
+
+      // Auth lock order: disable + revoke tokens MUST precede deleteUser
+      expect((store as any).authEvents).toEqual([
+        { type: 'updateUser', uid, props: { disabled: true } },
+        { type: 'revokeRefreshTokens', uid },
+        { type: 'deleteUser', uid },
+      ]);
+
+      // Financial records are retained with amount/status intact, PII stripped
+      const txn1 = getColMap('transactions').get('txn-1');
+      expect(txn1?.userId).toBe('deleted_user');
+      expect(txn1?.userEmail).toBeNull();
+      expect(txn1?.originalAccountDeleted).toBe(true);
+      expect(txn1?.amountPaise).toBe(19900);
+      expect(txn1?.retentionPolicy).toBe('statutory_financial_7y');
+
+      // Other user's financial record is untouched
+      expect(getColMap('transactions').get('txn-2')?.userId).toBe(otherUid);
+      expect(getColMap('transactions').get('txn-2')?.userEmail).toBe('user2@example.com');
     });
   });
 });

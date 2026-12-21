@@ -1,6 +1,47 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
+
+const { mockNewsletterStore } = vi.hoisted(() => ({
+  mockNewsletterStore: new Map<string, Record<string, any>>(),
+}));
+
+vi.mock('../src/services/firebase-admin', () => {
+  const makeDocRef = (id: string) => ({
+    id,
+    async get() {
+      const data = mockNewsletterStore.get(id);
+      return { id, exists: data !== undefined, data: () => (data ? { ...data } : undefined) };
+    },
+    async set(data: Record<string, any>, opts?: { merge?: boolean }) {
+      const prev = mockNewsletterStore.get(id) || {};
+      mockNewsletterStore.set(id, opts?.merge ? { ...prev, ...data } : { ...data });
+    },
+  });
+  return {
+    firebaseAdmin: {
+      adminDb: {
+        collection: () => ({ doc: makeDocRef }),
+        async runTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+          const ops: Array<() => Promise<void>> = [];
+          const tx = {
+            get: (ref: any) => ref.get(),
+            set: (ref: any, data: Record<string, any>, opts?: { merge?: boolean }) => {
+              ops.push(() => ref.set(data, opts));
+            },
+          };
+          const res = await fn(tx);
+          for (const op of ops) await op();
+          return res;
+        },
+      },
+      adminAuth: null,
+      adminMessaging: null,
+      adminStorage: null,
+    },
+  };
+});
+
 import { createApp } from '../server';
 import { injectSeoIntoHtml, resolvePageSeo } from '../src/seo/pages';
 

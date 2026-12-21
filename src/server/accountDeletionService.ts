@@ -2,10 +2,30 @@ import { firebaseAdmin } from '../services/firebase-admin';
 
 export const ACCOUNT_DELETION_BATCH_SIZE = 400;
 
+export class AccountDeletionError extends Error {
+  statusCode: number;
+  code: string;
+
+  constructor(message: string, statusCode = 500, code = 'ACCOUNT_DELETION_FAILED') {
+    super(message);
+    this.name = 'AccountDeletionError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
 export interface AccountDeletionTarget {
   collection: string;
   field: string;
   subcollections?: readonly string[];
+}
+
+export interface RetainedFinancialTarget {
+  collection: string;
+  field: string;
+  action: 'anonymize_and_retain';
+  retentionYears: number;
+  reason: string;
 }
 
 export const USER_OWNED_COLLECTIONS: readonly AccountDeletionTarget[] = [
@@ -32,18 +52,62 @@ export const USER_SINGLE_DOC_COLLECTIONS = [
   'subscriptions',
 ] as const;
 
+/**
+ * Financial and payment ledger collections are intentionally NOT deleted so
+ * tax, GST invoicing, accounting, and chargeback/dispute obligations can be met.
+ * Instead, their user linkage and direct PII are explicitly anonymized.
+ */
+export const RETAINED_FINANCIAL_COLLECTIONS: readonly RetainedFinancialTarget[] = [
+  {
+    collection: 'transactions',
+    field: 'userId',
+    action: 'anonymize_and_retain',
+    retentionYears: 7,
+    reason: 'Tax, GST invoicing, accounting, and payment dispute compliance.',
+  },
+  {
+    collection: 'payments',
+    field: 'userId',
+    action: 'anonymize_and_retain',
+    retentionYears: 7,
+    reason: 'Tax, GST invoicing, accounting, and payment dispute compliance.',
+  },
+  {
+    collection: 'refunds',
+    field: 'userId',
+    action: 'anonymize_and_retain',
+    retentionYears: 7,
+    reason: 'Financial audit trail and chargeback/dispute compliance.',
+  },
+  {
+    collection: 'order_attempts',
+    field: 'userId',
+    action: 'anonymize_and_retain',
+    retentionYears: 7,
+    reason: 'Payment idempotency and fraud-prevention audit trail.',
+  },
+];
+
+export const ANONYMIZED_USER_ID = 'deleted_user';
+
 export interface DurableDeletionResult {
   jobId: string;
   status: 'completed';
   deletedAt: string;
   deletedCollections: string[];
   deletedCounts: Record<string, number>;
+  retainedCollections: string[];
+  anonymizedCounts: Record<string, number>;
 }
 
 function assertValidUid(uid: string): string {
   const trimmed = typeof uid === 'string' ? uid.trim() : '';
   if (!trimmed || trimmed.includes('/') || trimmed.includes('..') || trimmed.length > 128) {
-    throw new Error('Invalid user identifier for account deletion.');
+    throw new AccountDeletionError(
+      'Invalid user identifier for account deletion.',
+      400,
+      'INVALID_UID'
+    );
   }
   return trimmed;
 }
@@ -200,18 +264,88 @@ export async function deleteCollectionGroupInChunks(
 }
 
 /**
+ * Anonymizes user linkage and direct PII on retained financial ledger records
+ * in chunked batches without deleting the underlying accounting/audit record.
+ */
+export async function anonymizeFinancialCollectionInChunks(
+  db: FirebaseFirestore.Firestore,
+  collectionName: string,
+  field: string,
+  uid: string,
+  anonymizedAt: string,
+  batchSize = ACCOUNT_DELETION_BATCH_SIZE
+): Promise<number> {
+  let totalAnonymized = 0;
+  while (true) {
+    const snap = await db
+      .collection(collectionName)
+      .where(field, '==', uid)
+      .limit(batchSize)
+      .get();
+
+    if (snap.empty) {
+      break;
+    }
+
+    const batch = db.batch();
+    let batchCount = 0;
+    for (const doc of snap.docs) {
+      const data = typeof doc.data === 'function' ? doc.data() : undefined;
+      if (data && data[field] !== undefined && data[field] !== uid) {
+        continue;
+      }
+      const updatePayload = {
+        [field]: ANONYMIZED_USER_ID,
+        userEmail: null,
+        email: null,
+        originalAccountDeleted: true,
+        anonymizedAt,
+        retentionPolicy: 'statutory_financial_7y',
+      };
+      if (typeof (batch as any).update === 'function') {
+        batch.update(doc.ref, updatePayload);
+      } else {
+        batch.set(doc.ref, updatePayload, { merge: true });
+      }
+      batchCount += 1;
+    }
+
+    if (batchCount === 0) {
+      break;
+    }
+
+    await batch.commit();
+    totalAnonymized += batchCount;
+
+    if (snap.docs.length < batchSize) {
+      break;
+    }
+  }
+  return totalAnonymized;
+}
+
+/**
  * Deletes all Firebase Storage objects owned by `uid` under `community/{uid}/`.
+ * Fails closed (throws 503) if Firebase Storage is unavailable.
  */
 export async function deleteUserStorageMedia(uid: string): Promise<number> {
   const safeUid = assertValidUid(uid);
   const storage = firebaseAdmin?.adminStorage as any;
   if (!storage || typeof storage.bucket !== 'function') {
-    return 0;
+    throw new AccountDeletionError(
+      'Storage service is unavailable. Account media cleanup cannot be confirmed.',
+      503,
+      'STORAGE_UNAVAILABLE'
+    );
   }
 
   const bucket = storage.bucket();
   if (!bucket || typeof bucket.getFiles !== 'function') {
-    return 0;
+    throw new AccountDeletionError(
+      'Storage bucket is unavailable. Account media cleanup cannot be confirmed.',
+      503,
+      'STORAGE_UNAVAILABLE'
+    );
   }
 
   const prefix = `community/${safeUid}/`;
@@ -246,7 +380,10 @@ export async function deleteUserStorageMedia(uid: string): Promise<number> {
 
 /**
  * Executes a durable, resumable account erasure job tracked in `accountDeletionJobs/{uid}`.
- * Safe across large collections (>500 docs), nested subcollections, Storage media, and partial-failure retries.
+ * - Fails closed if Firestore or Storage is unavailable.
+ * - Locks and disables the Auth account (and revokes refresh tokens) before cleanup to prevent races.
+ * - Deletes all user-owned collections, nested subcollections, cross-post comments, and Storage media.
+ * - Explicitly anonymizes retained financial records (`transactions`, `payments`, `refunds`, `order_attempts`).
  */
 export async function executeDurableAccountDeletion(params: {
   uid: string;
@@ -260,223 +397,272 @@ export async function executeDurableAccountDeletion(params: {
   const auth = firebaseAdmin?.adminAuth;
   const nowIso = new Date().toISOString();
 
+  if (!db) {
+    throw new AccountDeletionError(
+      'Database service is unavailable. Account deletion cannot proceed safely.',
+      503,
+      'FIRESTORE_UNAVAILABLE'
+    );
+  }
+
   const deletedCollections: string[] = [];
   const deletedCounts: Record<string, number> = {};
+  const anonymizedCounts: Record<string, number> = {};
+  const retainedCollections = RETAINED_FINANCIAL_COLLECTIONS.map((t) => t.collection);
 
-  if (db) {
-    const jobRef = db.collection('accountDeletionJobs').doc(uid);
-    const existingJobSnap = await jobRef.get();
-    const existingData = existingJobSnap.exists ? existingJobSnap.data() : undefined;
-    const completedSet = new Set<string>(
-      Array.isArray(existingData?.completedCollections)
-        ? existingData.completedCollections.filter((c): c is string => typeof c === 'string')
-        : []
-    );
+  const jobRef = db.collection('accountDeletionJobs').doc(uid);
+  const existingJobSnap = await jobRef.get();
+  const existingData = existingJobSnap.exists ? existingJobSnap.data() : undefined;
+  const completedSet = new Set<string>(
+    Array.isArray(existingData?.completedCollections)
+      ? existingData.completedCollections.filter((c): c is string => typeof c === 'string')
+      : []
+  );
 
-    if (existingData?.deletedCounts && typeof existingData.deletedCounts === 'object') {
-      Object.assign(deletedCounts, existingData.deletedCounts);
-    }
+  if (existingData?.deletedCounts && typeof existingData.deletedCounts === 'object') {
+    Object.assign(deletedCounts, existingData.deletedCounts);
+  }
+  if (existingData?.anonymizedCounts && typeof existingData.anonymizedCounts === 'object') {
+    Object.assign(anonymizedCounts, existingData.anonymizedCounts);
+  }
 
+  await jobRef.set(
+    {
+      uid,
+      email: email || null,
+      status: 'in_progress',
+      deletionLocked: true,
+      lockedAt: existingData?.lockedAt || nowIso,
+      requestedAt: existingData?.requestedAt || nowIso,
+      updatedAt: nowIso,
+      completedCollections: Array.from(completedSet),
+      deletedCounts,
+      anonymizedCounts,
+      retainedCollections,
+      lastError: null,
+    },
+    { merge: true }
+  );
+
+  const persistStep = async (stepKey: string) => {
+    completedSet.add(stepKey);
     await jobRef.set(
       {
-        uid,
-        email: email || null,
-        status: 'in_progress',
-        requestedAt: existingData?.requestedAt || nowIso,
-        updatedAt: nowIso,
+        updatedAt: new Date().toISOString(),
         completedCollections: Array.from(completedSet),
         deletedCounts,
-        lastError: null,
+        anonymizedCounts,
       },
       { merge: true }
     );
+  };
 
-    const persistStep = async (stepKey: string) => {
-      completedSet.add(stepKey);
-      await jobRef.set(
-        {
-          updatedAt: new Date().toISOString(),
-          completedCollections: Array.from(completedSet),
-          deletedCounts,
-        },
-        { merge: true }
-      );
-    };
-
-    try {
-      for (const target of USER_OWNED_COLLECTIONS) {
-        if (completedSet.has(target.collection)) {
-          if ((deletedCounts[target.collection] ?? 0) > 0) {
-            deletedCollections.push(target.collection);
+  try {
+    // 1. Lock the account before deleting data to prevent concurrent writes/uploads during cleanup.
+    if (!completedSet.has('account_locked')) {
+      if (auth) {
+        try {
+          if (typeof auth.updateUser === 'function') {
+            await auth.updateUser(uid, { disabled: true });
           }
-          continue;
+          if (typeof auth.revokeRefreshTokens === 'function') {
+            await auth.revokeRefreshTokens(uid);
+          }
+        } catch (lockErr: any) {
+          if (lockErr?.code !== 'auth/user-not-found') {
+            throw lockErr;
+          }
         }
-        const count = await deleteCollectionInChunks(
+      }
+      await persistStep('account_locked');
+    }
+
+    // 2. Delete all user-owned top-level collections and their nested subcollections.
+    for (const target of USER_OWNED_COLLECTIONS) {
+      if (completedSet.has(target.collection)) {
+        if ((deletedCounts[target.collection] ?? 0) > 0) {
+          deletedCollections.push(target.collection);
+        }
+        continue;
+      }
+      const count = await deleteCollectionInChunks(
+        db,
+        target.collection,
+        target.field,
+        uid,
+        batchSize,
+        target.subcollections
+      );
+      deletedCounts[target.collection] = count;
+      if (count > 0) {
+        deletedCollections.push(target.collection);
+      }
+      await persistStep(target.collection);
+    }
+
+    // 3. Delete user's comments on other users' forum posts via collectionGroup.
+    if (!completedSet.has('comments_collection_group')) {
+      const groupCommentCount = await deleteCollectionGroupInChunks(
+        db,
+        'comments',
+        'userId',
+        uid,
+        batchSize
+      );
+      deletedCounts.comments = groupCommentCount;
+      if (groupCommentCount > 0) {
+        deletedCollections.push('comments');
+      }
+      await persistStep('comments_collection_group');
+    } else if ((deletedCounts.comments ?? 0) > 0) {
+      deletedCollections.push('comments');
+    }
+
+    // 4. Delete nested subcollections under users/{uid} and scanQuotas/{uid}.
+    if (!completedSet.has('user_nested_subcollections')) {
+      const appStateCount = await deleteSubcollectionInChunks(
+        db,
+        db.collection('users').doc(uid),
+        'appState',
+        batchSize
+      );
+      const quotaReservationsCount = await deleteSubcollectionInChunks(
+        db,
+        db.collection('scanQuotas').doc(uid),
+        'reservations',
+        batchSize
+      );
+      deletedCounts['users/appState'] = appStateCount;
+      deletedCounts['scanQuotas/reservations'] = quotaReservationsCount;
+      if (appStateCount > 0) {
+        deletedCollections.push('users/appState');
+      }
+      if (quotaReservationsCount > 0) {
+        deletedCollections.push('scanQuotas/reservations');
+      }
+      await persistStep('user_nested_subcollections');
+    }
+
+    // 5. Delete user-owned Firebase Storage media (fails closed with 503 if Storage unavailable).
+    if (!completedSet.has('storage_media')) {
+      const storageCount = await deleteUserStorageMedia(uid);
+      deletedCounts.storageMedia = storageCount;
+      if (storageCount > 0) {
+        deletedCollections.push('storageMedia');
+      }
+      await persistStep('storage_media');
+    } else if ((deletedCounts.storageMedia ?? 0) > 0) {
+      deletedCollections.push('storageMedia');
+    }
+
+    // 6. Explicitly anonymize retained financial records (tax/legal retention policy).
+    if (!completedSet.has('financial_records_anonymization')) {
+      for (const target of RETAINED_FINANCIAL_COLLECTIONS) {
+        const count = await anonymizeFinancialCollectionInChunks(
           db,
           target.collection,
           target.field,
           uid,
-          batchSize,
-          target.subcollections
-        );
-        deletedCounts[target.collection] = count;
-        if (count > 0) {
-          deletedCollections.push(target.collection);
-        }
-        await persistStep(target.collection);
-      }
-
-      if (!completedSet.has('comments_collection_group')) {
-        const groupCommentCount = await deleteCollectionGroupInChunks(
-          db,
-          'comments',
-          'userId',
-          uid,
+          nowIso,
           batchSize
         );
-        deletedCounts.comments = groupCommentCount;
-        if (groupCommentCount > 0) {
-          deletedCollections.push('comments');
-        }
-        await persistStep('comments_collection_group');
-      } else if ((deletedCounts.comments ?? 0) > 0) {
-        deletedCollections.push('comments');
+        anonymizedCounts[target.collection] = count;
       }
-
-      if (!completedSet.has('user_nested_subcollections')) {
-        const appStateCount = await deleteSubcollectionInChunks(
-          db,
-          db.collection('users').doc(uid),
-          'appState',
-          batchSize
-        );
-        const quotaReservationsCount = await deleteSubcollectionInChunks(
-          db,
-          db.collection('scanQuotas').doc(uid),
-          'reservations',
-          batchSize
-        );
-        deletedCounts['users/appState'] = appStateCount;
-        deletedCounts['scanQuotas/reservations'] = quotaReservationsCount;
-        if (appStateCount > 0) {
-          deletedCollections.push('users/appState');
-        }
-        if (quotaReservationsCount > 0) {
-          deletedCollections.push('scanQuotas/reservations');
-        }
-        await persistStep('user_nested_subcollections');
-      }
-
-      if (!completedSet.has('storage_media')) {
-        const storageCount = await deleteUserStorageMedia(uid);
-        deletedCounts.storageMedia = storageCount;
-        if (storageCount > 0) {
-          deletedCollections.push('storageMedia');
-        }
-        await persistStep('storage_media');
-      } else if ((deletedCounts.storageMedia ?? 0) > 0) {
-        deletedCollections.push('storageMedia');
-      }
-
-      if (!completedSet.has('user_single_docs')) {
-        const batch = db.batch();
-        for (const col of USER_SINGLE_DOC_COLLECTIONS) {
-          batch.delete(db.collection(col).doc(uid));
-        }
-        if (email) {
-          const normalizedEmail = email.trim().toLowerCase();
-          batch.delete(db.collection('newsletterSubscribers').doc(normalizedEmail));
-          if (normalizedEmail !== email) {
-            batch.delete(db.collection('newsletterSubscribers').doc(email));
-          }
-        }
-        await batch.commit();
-        deletedCollections.push('users', 'scanQuotas');
-        await persistStep('user_single_docs');
-      } else {
-        deletedCollections.push('users', 'scanQuotas');
-      }
-
-      if (email && onCleanupNewsletter) {
-        onCleanupNewsletter(email);
-      }
-    } catch (err) {
-      await jobRef
-        .set(
-          {
-            status: 'failed',
-            updatedAt: new Date().toISOString(),
-            lastError: err instanceof Error ? err.message : String(err),
-            completedCollections: Array.from(completedSet),
-            deletedCounts,
-          },
-          { merge: true }
-        )
-        .catch(() => {});
-      throw err;
+      await persistStep('financial_records_anonymization');
     }
 
-    if (auth) {
-      try {
-        await auth.deleteUser(uid);
-        deletedCollections.push('firebaseAuth');
-      } catch (err: any) {
-        if (err?.code === 'auth/user-not-found') {
-          deletedCollections.push('firebaseAuth');
-        } else {
-          await jobRef
-            .set(
-              {
-                status: 'failed',
-                updatedAt: new Date().toISOString(),
-                lastError: err instanceof Error ? err.message : String(err),
-                completedCollections: Array.from(completedSet),
-                deletedCounts,
-              },
-              { merge: true }
-            )
-            .catch(() => {});
-          throw err;
+    // 7. Delete single-document user records and newsletter subscription.
+    if (!completedSet.has('user_single_docs')) {
+      const batch = db.batch();
+      for (const col of USER_SINGLE_DOC_COLLECTIONS) {
+        batch.delete(db.collection(col).doc(uid));
+      }
+      if (email) {
+        const normalizedEmail = email.trim().toLowerCase();
+        batch.delete(db.collection('newsletterSubscribers').doc(normalizedEmail));
+        if (normalizedEmail !== email) {
+          batch.delete(db.collection('newsletterSubscribers').doc(email));
         }
       }
+      await batch.commit();
+      deletedCollections.push('users', 'scanQuotas');
+      await persistStep('user_single_docs');
+    } else {
+      deletedCollections.push('users', 'scanQuotas');
     }
 
-    const completedAt = new Date().toISOString();
-    await jobRef.set(
-      {
-        status: 'completed',
-        updatedAt: completedAt,
-        completedAt,
-        completedCollections: Array.from(completedSet),
-        deletedCounts,
-        lastError: null,
-      },
-      { merge: true }
-    );
-
-    return {
-      jobId: uid,
-      status: 'completed',
-      deletedAt: completedAt,
-      deletedCollections,
-      deletedCounts,
-    };
+    if (email && onCleanupNewsletter) {
+      onCleanupNewsletter(email);
+    }
+  } catch (err) {
+    await jobRef
+      .set(
+        {
+          status: 'failed',
+          deletionLocked: true,
+          updatedAt: new Date().toISOString(),
+          lastError: err instanceof Error ? err.message : String(err),
+          completedCollections: Array.from(completedSet),
+          deletedCounts,
+          anonymizedCounts,
+        },
+        { merge: true }
+      )
+      .catch(() => {});
+    throw err;
   }
 
-  if (email && onCleanupNewsletter) {
-    onCleanupNewsletter(email);
-  }
-
+  // 8. Delete the Firebase Auth user only after all data, Storage, and anonymization steps succeed.
   if (auth) {
-    await auth.deleteUser(uid);
-    deletedCollections.push('firebaseAuth');
+    try {
+      await auth.deleteUser(uid);
+      deletedCollections.push('firebaseAuth');
+    } catch (err: any) {
+      if (err?.code === 'auth/user-not-found') {
+        deletedCollections.push('firebaseAuth');
+      } else {
+        await jobRef
+          .set(
+            {
+              status: 'failed',
+              deletionLocked: true,
+              updatedAt: new Date().toISOString(),
+              lastError: err instanceof Error ? err.message : String(err),
+              completedCollections: Array.from(completedSet),
+              deletedCounts,
+              anonymizedCounts,
+            },
+            { merge: true }
+          )
+          .catch(() => {});
+        throw err;
+      }
+    }
   }
+
+  const completedAt = new Date().toISOString();
+  await jobRef.set(
+    {
+      status: 'completed',
+      deletionLocked: true,
+      updatedAt: completedAt,
+      completedAt,
+      completedCollections: Array.from(completedSet),
+      deletedCounts,
+      anonymizedCounts,
+      retainedCollections,
+      lastError: null,
+    },
+    { merge: true }
+  );
 
   return {
     jobId: uid,
     status: 'completed',
-    deletedAt: nowIso,
+    deletedAt: completedAt,
     deletedCollections,
     deletedCounts,
+    retainedCollections,
+    anonymizedCounts,
   };
 }

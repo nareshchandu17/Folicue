@@ -4,7 +4,6 @@ import helmet from 'helmet';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
-import cron from 'node-cron';
 import { z } from 'zod';
 import { firebaseAdmin } from './src/services/firebase-admin';
 import { 
@@ -34,7 +33,10 @@ import {
   requireVerifiedEmail,
   type AuthenticatedUser,
 } from './src/server/authMiddleware';
-import { executeDurableAccountDeletion } from './src/server/accountDeletionService';
+import {
+  AccountDeletionError,
+  executeDurableAccountDeletion,
+} from './src/server/accountDeletionService';
 import { rateLimitMutation } from './src/server/rateLimiter';
 import {
   checkUserScanQuota,
@@ -60,8 +62,23 @@ import {
 import { communityRouter } from './src/server/communityRoutes';
 import {
   createNewsletterUnsubscribeToken,
+  NewsletterTokenConfigError,
   verifyNewsletterUnsubscribeToken,
 } from './src/server/newsletterToken';
+import {
+  NewsletterServiceError,
+  subscribeNewsletter,
+  unsubscribeNewsletter,
+} from './src/server/newsletterService';
+import {
+  processDueReminders,
+  ReminderSchedulerError,
+  verifySchedulerRequest,
+} from './src/server/reminderSchedulerService';
+import {
+  assertValidProductionEnv,
+  getReadinessStatus,
+} from './src/server/envValidation';
 import {
   PERMISSIONS_POLICY_HEADER,
   apiRequestTimeout,
@@ -197,27 +214,23 @@ function createApp() {
         } catch {}
       }
 
-      const fbApiKey = process.env.VITE_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || config.apiKey || '';
-      const fbAuthDomain = process.env.VITE_FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || config.authDomain || '';
-      const fbProjectId = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || config.projectId || '';
-      const fbStorageBucket = process.env.VITE_FIREBASE_STORAGE_BUCKET || process.env.FIREBASE_STORAGE_BUCKET || config.storageBucket || '';
-      const fbMessagingSenderId = process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || process.env.FIREBASE_MESSAGING_SENDER_ID || config.messagingSenderId || '';
-      const fbAppId = process.env.VITE_FIREBASE_APP_ID || process.env.FIREBASE_APP_ID || config.appId || '';
-      
+      const fbConfig = {
+        apiKey: process.env.VITE_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || config.apiKey || '',
+        authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || config.authDomain || '',
+        projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || config.projectId || '',
+        storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || process.env.FIREBASE_STORAGE_BUCKET || config.storageBucket || '',
+        messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || process.env.FIREBASE_MESSAGING_SENDER_ID || config.messagingSenderId || '',
+        appId: process.env.VITE_FIREBASE_APP_ID || process.env.FIREBASE_APP_ID || config.appId || '',
+      };
+
       res.setHeader('Content-Type', 'application/javascript');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.send(`// Give the service worker access to Firebase Messaging.
 importScripts('https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.1.1/firebase-messaging-compat.js');
 
 // Initialize the Firebase app in the service worker dynamically using server configuration.
-firebase.initializeApp({
-  apiKey: "${fbApiKey}",
-  authDomain: "${fbAuthDomain}",
-  projectId: "${fbProjectId}",
-  storageBucket: "${fbStorageBucket}",
-  messagingSenderId: "${fbMessagingSenderId}",
-  appId: "${fbAppId}"
-});
+firebase.initializeApp(${JSON.stringify(fbConfig, null, 2)});
 
 // Retrieve an instance of Firebase Messaging so that it can handle background messages.
 const messaging = firebase.messaging();
@@ -238,9 +251,21 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
-  // Health check endpoint
+  // Lightweight liveness probe (process is running)
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Dependency readiness probe (never exposes secrets or internal error stacks)
+  app.get('/api/ready', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const readiness = getReadinessStatus();
+    return res.status(readiness.ready ? 200 : 503).json({
+      status: readiness.ready ? 'ready' : 'not_ready',
+      timestamp: new Date().toISOString(),
+      checks: readiness.checks,
+    });
   });
 
   // Global IP-based rate limit for anonymous /api/* traffic (authenticated traffic uses per-account limits)
@@ -315,7 +340,6 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
-  const newsletterSubscribers = new Set<string>();
   const newsletterRateLimiter = rateLimitMutation({
     scope: 'newsletter-subscribe',
     maxRequests: 5,
@@ -324,42 +348,27 @@ messaging.onBackgroundMessage((payload) => {
   });
 
   app.post('/api/newsletter/subscribe', newsletterRateLimiter, async (req, res) => {
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!rawEmail || rawEmail.length > 160 || !emailPattern.test(rawEmail)) {
-      return res.status(400).json({ error: 'Please enter a valid email address.' });
-    }
+    try {
+      const result = await subscribeNewsletter(req.body?.email, { source: 'landing_page' });
+      const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+      const unsubscribeToken = createNewsletterUnsubscribeToken(result.email);
+      const unsubscribeUrl = `${baseUrl.replace(/\/+$/, '')}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
 
-    newsletterSubscribers.add(rawEmail);
-
-    if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
-      try {
-        await firebaseAdmin.adminDb
-          .collection('newsletterSubscribers')
-          .doc(rawEmail)
-          .set(
-            {
-              email: rawEmail,
-              source: 'landing_page',
-              subscribed: true,
-              subscribedAt: new Date().toISOString(),
-            },
-            { merge: true }
-          );
-      } catch (err) {
-        console.warn('Could not persist newsletter subscriber to Firestore:', err);
+      return res.status(200).json({
+        success: true,
+        alreadySubscribed: result.alreadySubscribed,
+        message: result.alreadySubscribed
+          ? `${result.email} is already subscribed to seasonal care notes. You can unsubscribe anytime.`
+          : `Subscribed! Seasonal care notes will be sent to ${result.email}. You can unsubscribe anytime.`,
+        unsubscribeUrl,
+      });
+    } catch (err) {
+      if (err instanceof NewsletterServiceError || err instanceof NewsletterTokenConfigError) {
+        return res.status(err.statusCode).json({ error: err.message, code: err.code });
       }
+      console.error('Unexpected newsletter subscription error:', err);
+      return res.status(500).json({ error: 'Failed to process subscription request.' });
     }
-
-    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const unsubscribeToken = createNewsletterUnsubscribeToken(rawEmail);
-    const unsubscribeUrl = `${baseUrl.replace(/\/+$/, '')}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
-
-    return res.status(200).json({
-      success: true,
-      message: `Subscribed! Seasonal care notes will be sent to ${rawEmail}. You can unsubscribe anytime.`,
-      unsubscribeUrl,
-    });
   });
 
   const escapeHtml = (value: string): string =>
@@ -369,27 +378,6 @@ messaging.onBackgroundMessage((payload) => {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
-
-  const performNewsletterUnsubscribe = async (email: string) => {
-    newsletterSubscribers.delete(email);
-    if (firebaseAdmin?.adminDb && (process.env.NODE_ENV !== 'test' || process.env.FIRESTORE_EMULATOR_HOST)) {
-      try {
-        await firebaseAdmin.adminDb
-          .collection('newsletterSubscribers')
-          .doc(email)
-          .set(
-            {
-              email,
-              subscribed: false,
-              unsubscribedAt: new Date().toISOString(),
-            },
-            { merge: true }
-          );
-      } catch (err) {
-        console.warn('Could not update newsletter unsubscribe status in Firestore:', err);
-      }
-    }
-  };
 
   app.post(
     '/api/newsletter/unsubscribe',
@@ -411,7 +399,24 @@ messaging.onBackgroundMessage((payload) => {
       let targetEmail: string | null = null;
 
       if (rawToken) {
-        const verified = verifyNewsletterUnsubscribeToken(rawToken);
+        let verified = null;
+        try {
+          verified = verifyNewsletterUnsubscribeToken(rawToken);
+        } catch (err) {
+          if (err instanceof NewsletterTokenConfigError) {
+            if (wantsHtml) {
+              return res
+                .status(err.statusCode)
+                .type('html')
+                .send(
+                  '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Service Unavailable – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Temporarily unavailable</h1><p>Unsubscribe links cannot be verified right now. Please try again later.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>'
+                );
+            }
+            return res.status(err.statusCode).json({ error: err.message, code: err.code });
+          }
+          throw err;
+        }
+
         if (!verified) {
           if (wantsHtml) {
             return res
@@ -452,7 +457,22 @@ messaging.onBackgroundMessage((payload) => {
         return res.status(401).json({ error: 'Valid unsubscribe token or authentication required.' });
       }
 
-      await performNewsletterUnsubscribe(targetEmail);
+      try {
+        await unsubscribeNewsletter(targetEmail);
+      } catch (err) {
+        if (err instanceof NewsletterServiceError) {
+          if (wantsHtml) {
+            return res
+              .status(err.statusCode)
+              .type('html')
+              .send(
+                '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Service Unavailable – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Could not update preference</h1><p>We could not save your unsubscribe preference right now. Please try again in a moment.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>'
+              );
+          }
+          return res.status(err.statusCode).json({ error: err.message, code: err.code });
+        }
+        throw err;
+      }
 
       if (wantsHtml) {
         return res
@@ -473,7 +493,20 @@ messaging.onBackgroundMessage((payload) => {
   // GET displays a confirmation page only; never mutates state (prevents link-scanner auto-unsubscribe)
   app.get('/api/newsletter/unsubscribe', async (req, res) => {
     const rawToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
-    const verified = rawToken ? verifyNewsletterUnsubscribeToken(rawToken) : null;
+    let verified = null;
+    try {
+      verified = rawToken ? verifyNewsletterUnsubscribeToken(rawToken) : null;
+    } catch (err) {
+      if (err instanceof NewsletterTokenConfigError) {
+        return res
+          .status(err.statusCode)
+          .type('html')
+          .send(
+            '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Service Unavailable – Folicue</title></head><body style="font-family:sans-serif;max-width:520px;margin:60px auto;padding:24px;color:#202B26;"><h1>Temporarily unavailable</h1><p>Unsubscribe links cannot be verified right now. Please try again later.</p><p><a href="/" style="color:#2C4718;font-weight:600;">Return to Folicue</a></p></body></html>'
+          );
+      }
+      throw err;
+    }
 
     if (!verified) {
       return res
@@ -1092,66 +1125,34 @@ messaging.onBackgroundMessage((payload) => {
     }
   });
 
-  // CRON JOB: Process due plant reminders
-  if (firebaseAdmin) {
-    const reminderCronTask = cron.schedule('0 * * * *', async () => {
-      try {
-        const { adminDb, adminMessaging } = firebaseAdmin;
-        const remindersRef = adminDb.collection('reminders');
-        const now = new Date();
-        
-        const snapshot = await remindersRef
-          .where('dueDate', '<=', now)
-          .where('notified', '==', false)
-          .get();
-
-        if (snapshot.empty) return;
-
-        const batch = adminDb.batch();
-
-        for (const doc of snapshot.docs) {
-          const reminderData = doc.data();
-          const userId = reminderData.userId;
-          const plantId = reminderData.plantId;
-          const type = reminderData.type;
-
-          const userDoc = await adminDb.collection('users').doc(userId).get();
-          const fcmToken = userDoc.data()?.fcmToken;
-
-          if (fcmToken) {
-            const plantDoc = await adminDb.collection('plants').doc(plantId).get();
-            const plantName = plantDoc.data()?.name || 'Your plant';
-
-            try {
-              await adminMessaging.send({
-                token: fcmToken,
-                notification: {
-                  title: 'Plant Care Reminder 🌿',
-                  body: `It's time to ${type} ${plantName}! 🌱`,
-                },
-                webpush: {
-                  fcmOptions: {
-                    link: process.env.APP_URL || 'http://localhost:3000'
-                  }
-                }
-              });
-              batch.update(doc.ref, { notified: true });
-            } catch (err: any) {
-              if (err.errorInfo?.code === 'messaging/registration-token-not-registered') {
-                await adminDb.collection('users').doc(userId).update({ fcmToken: null });
-              }
-            }
-          } else {
-            batch.update(doc.ref, { notified: true });
-          }
-        }
-        await batch.commit();
-      } catch (err) {
-        console.error("Error in reminder cron job:", err);
+  // ==========================================
+  // External Scheduler: Process Due Plant Care Reminders
+  // Designed for Google Cloud Scheduler (HTTP POST with x-scheduler-secret or Bearer SCHEDULER_SECRET).
+  // Replaces in-process node-cron so reminders run reliably across restarts and horizontal scaling.
+  // ==========================================
+  app.post('/api/internal/reminders/process', async (req, res) => {
+    try {
+      verifySchedulerRequest(req);
+      const maxBatchRaw = Number(req.body?.maxBatch);
+      const maxBatch = Number.isFinite(maxBatchRaw) && maxBatchRaw > 0 ? Math.floor(maxBatchRaw) : undefined;
+      const summary = await processDueReminders({ maxBatch });
+      return res.status(200).json({
+        success: true,
+        ...summary,
+      });
+    } catch (err) {
+      if (err instanceof ReminderSchedulerError) {
+        return res.status(err.statusCode).json({
+          error: err.message,
+          code: err.code,
+        });
       }
-    });
-    app.locals.reminderCronTask = reminderCronTask;
-  }
+      console.error('Error processing scheduled reminders:', err);
+      return res.status(500).json({
+        error: 'Failed to process scheduled reminders.',
+      });
+    }
+  });
 
   // ==========================================
   // Account & Personal Data Deletion (Erasure)
@@ -1181,9 +1182,6 @@ messaging.onBackgroundMessage((payload) => {
         const result = await executeDurableAccountDeletion({
           uid,
           email,
-          onCleanupNewsletter: (targetEmail) => {
-            newsletterSubscribers.delete(targetEmail);
-          },
         });
 
         return res.status(200).json({
@@ -1193,10 +1191,18 @@ messaging.onBackgroundMessage((payload) => {
           deletedAt: result.deletedAt,
           deletedCollections: result.deletedCollections,
           deletedCounts: result.deletedCounts,
+          retainedCollections: result.retainedCollections,
+          anonymizedCounts: result.anonymizedCounts,
           retainedForCompliance:
-            'Razorpay payment transaction IDs and GST tax invoice records (if any) are retained only as required by applicable tax and accounting laws.',
+            'Razorpay payment transaction IDs and GST tax invoice records (if any) are anonymized and retained only as required by applicable tax and accounting laws.',
         });
       } catch (err) {
+        if (err instanceof AccountDeletionError) {
+          return res.status(err.statusCode).json({
+            error: err.message,
+            code: err.code,
+          });
+        }
         console.error('Error executing durable account deletion job:', err);
         return res.status(500).json({
           error: 'Failed to erase all user data. Your deletion job has been recorded and can be retried safely.',
@@ -1230,9 +1236,57 @@ messaging.onBackgroundMessage((payload) => {
   return app;
 }
 
+function configureProductionStaticRoutes(app: express.Express, distPath = path.join(process.cwd(), 'dist')) {
+  const indexHtmlPath = path.join(distPath, 'index.html');
+  const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';
+
+  // Never expose compiled server bundle or source maps placed in dist/
+  app.use((req, res, next) => {
+    const normalized = req.path.toLowerCase();
+    if (normalized === '/server.cjs' || normalized === '/server.cjs.map' || normalized.endsWith('.map')) {
+      return res.status(404).end();
+    }
+    return next();
+  });
+
+  app.use(
+    express.static(distPath, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        const normalized = filePath.replace(/\\/g, '/');
+        if (normalized.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (normalized.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+      },
+    })
+  );
+
+  app.get('*', (req, res) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      return res.status(404).json({ error: 'API route not found' });
+    }
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    if (!indexHtml) {
+      return res.sendFile(indexHtmlPath);
+    }
+    const siteUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const renderedHtml = injectSeoIntoHtml(indexHtml, req.path, siteUrl);
+    return res.type('html').send(renderedHtml);
+  });
+}
+
 async function startServer() {
+  if (process.env.NODE_ENV === 'production') {
+    assertValidProductionEnv();
+  }
+
   const app = createApp();
-  const PORT = Number(process.env.PORT) || 3000;
+  const parsedPort = Number(process.env.PORT || 3000);
+  const PORT = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
 
   // Vite development middleware or static production serving
   if (process.env.NODE_ENV !== 'production') {
@@ -1242,29 +1296,18 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    const indexHtmlPath = path.join(distPath, 'index.html');
-    const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';
-
-    app.use(express.static(distPath, { index: false }));
-    app.get('*', (req, res) => {
-      if (!indexHtml) {
-        return res.sendFile(indexHtmlPath);
-      }
-      const siteUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-      const renderedHtml = injectSeoIntoHtml(indexHtml, req.path, siteUrl);
-      return res.type('html').send(renderedHtml);
-    });
+    configureProductionStaticRoutes(app);
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
   });
 
-  const shutdown = (signal: string) => {
+  let shuttingDown = false;
+  const shutdown = (signal: string, exitCode = 0) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.log(`Received ${signal}, shutting down gracefully...`);
-    const cronTask = app.locals.reminderCronTask as { stop?: () => void } | undefined;
-    cronTask?.stop?.();
 
     const forceTimer = setTimeout(() => {
       console.error('Forced shutdown after 10s timeout.');
@@ -1274,12 +1317,23 @@ async function startServer() {
 
     server.close(() => {
       clearTimeout(forceTimer);
-      process.exit(0);
+      process.exit(exitCode);
     });
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+  process.on('SIGINT', () => shutdown('SIGINT', 0));
+  process.on('unhandledRejection', (reason) => {
+    console.error('[process] Unhandled promise rejection:', {
+      error: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[process] Uncaught exception:', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    shutdown('uncaughtException', 1);
+  });
 
   return { app, server };
 }
@@ -1287,9 +1341,9 @@ async function startServer() {
 // Start server if run directly
 if (process.env.NODE_ENV !== 'test') {
   startServer().catch(err => {
-    console.error('Fatal server startup failure:', err);
+    console.error('Fatal server startup failure:', err instanceof Error ? err.message : String(err));
     process.exit(1);
   });
 }
 
-export { createApp, startServer };
+export { createApp, startServer, configureProductionStaticRoutes };

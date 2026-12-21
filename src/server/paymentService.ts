@@ -572,7 +572,7 @@ async function reconcileCapturedPayment(params: {
       orderId: latestTx.orderId || orderId,
       razorpayOrderId: latestTx.razorpayOrderId || orderId,
       paymentId,
-      ...(signature ? { signature } : {}),
+      ...(signature ? { signatureVerified: true } : {}),
       status: 'captured',
       ...(resolvedMethod ? { method: resolvedMethod } : {}),
       capturedAt: nowIso,
@@ -594,7 +594,7 @@ async function reconcileCapturedPayment(params: {
     const txCapturePatch: Record<string, any> = {
       status: 'captured',
       paymentId,
-      ...(signature ? { signature } : {}),
+      ...(signature ? { signatureVerified: true } : {}),
       ...(resolvedMethod ? { method: resolvedMethod } : {}),
       ...(webhookConfirmed ? { webhookConfirmed: true } : {}),
       capturedAt: nowIso,
@@ -850,7 +850,7 @@ export async function verifyPayment(params: {
 export function verifyWebhookSignature(rawBody: string | Buffer, headerSignature?: string): boolean {
   if (!headerSignature) return false;
 
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET;
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!secret) return false;
 
   try {
